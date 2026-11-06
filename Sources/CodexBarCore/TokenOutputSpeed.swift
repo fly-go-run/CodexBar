@@ -31,10 +31,24 @@ public struct TokenOutputSpeedSample: Sendable, Equatable {
     }
 }
 
+/// One model API request seen in the session logs, whether or not its output could be timed.
+public struct TokenOutputSpeedRequest: Sendable, Equatable {
+    public let model: String
+    public let completedAt: Date
+
+    public init(model: String, completedAt: Date) {
+        self.model = model
+        self.completedAt = completedAt
+    }
+}
+
 public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
     public struct Bucket: Sendable, Equatable {
         public let model: String?
+        /// Timed requests behind the rate.
         public let requestCount: Int
+        /// Every request in the window, including the ones whose first token is unknown and the tiny ones.
+        public let totalRequestCount: Int
         public let outputTokens: Int
         public let seconds: TimeInterval
         /// Median of the per-request rates: one stalled or unusually quick response does not move it.
@@ -60,18 +74,38 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
     /// Per-model rate in the most recent ten-minute periods that had requests, oldest first, at most
     /// `recentPeriodCount` of them. Idle periods are skipped, so bursty use still reads as one continuous trend.
     public let recentRates: [String: [Double]]
+    /// Every request in the window across all models, timed or not.
+    public let requestCount: Int
+    /// Every request in the trailing hour across all models, timed or not.
+    public let lastHourRequestCount: Int
     public let updatedAt: Date
 
-    public init(samples: [TokenOutputSpeedSample], now: Date, windowSeconds: TimeInterval = 24 * 60 * 60) {
-        let measurable = samples.filter {
-            $0.isMeasurable && $0.completedAt <= now && now.timeIntervalSince($0.completedAt) <= windowSeconds
+    /// `requests` lists every request, timed or not; nil counts only the samples.
+    public init(
+        samples: [TokenOutputSpeedSample],
+        requests: [TokenOutputSpeedRequest]? = nil,
+        now: Date,
+        windowSeconds: TimeInterval = 24 * 60 * 60)
+    {
+        func inWindow(_ completedAt: Date, _ seconds: TimeInterval) -> Bool {
+            completedAt <= now && now.timeIntervalSince(completedAt) <= seconds
         }
+        let measurable = samples.filter { $0.isMeasurable && inWindow($0.completedAt, windowSeconds) }
+        let requests = requests ?? samples.map { TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt) }
+        let allRequests = requests.filter { inWindow($0.completedAt, windowSeconds) }
+        let recentRequests = allRequests.filter { inWindow($0.completedAt, 60 * 60) }
+        let dayCounts = Dictionary(allRequests.map { ($0.model, 1) }, uniquingKeysWith: +)
+        let hourCounts = Dictionary(recentRequests.map { ($0.model, 1) }, uniquingKeysWith: +)
         self.windowSeconds = windowSeconds
         self.updatedAt = now
-        self.models = Self.modelBuckets(measurable)
-        let recent = measurable.filter { now.timeIntervalSince($0.completedAt) <= 60 * 60 }
-        self.lastHour = recent.isEmpty ? nil : Self.bucket(model: nil, samples: recent)
-        self.lastHourModels = Self.modelBuckets(recent)
+        self.requestCount = allRequests.count
+        self.lastHourRequestCount = recentRequests.count
+        self.models = Self.modelBuckets(measurable, totals: dayCounts)
+        let recent = measurable.filter { inWindow($0.completedAt, 60 * 60) }
+        self.lastHour = recent.isEmpty
+            ? nil
+            : Self.bucket(model: nil, samples: recent, totalRequestCount: recentRequests.count)
+        self.lastHourModels = Self.modelBuckets(recent, totals: hourCounts)
         self.recentRates = Self.recentRates(measurable, now: now)
     }
 
@@ -79,15 +113,15 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
         self.models.isEmpty
     }
 
-    private static func modelBuckets(_ samples: [TokenOutputSpeedSample]) -> [Bucket] {
+    private static func modelBuckets(_ samples: [TokenOutputSpeedSample], totals: [String: Int]) -> [Bucket] {
         Dictionary(grouping: samples, by: \.model)
-            .map { Self.bucket(model: $0.key, samples: $0.value) }
+            .map { Self.bucket(model: $0.key, samples: $0.value, totalRequestCount: totals[$0.key] ?? 0) }
             .sorted { lhs, rhs in
                 lhs.outputTokens != rhs.outputTokens ? lhs.outputTokens > rhs.outputTokens : lhs.model! < rhs.model!
             }
     }
 
-    private static func bucket(model: String?, samples: [TokenOutputSpeedSample]) -> Bucket {
+    private static func bucket(model: String?, samples: [TokenOutputSpeedSample], totalRequestCount: Int) -> Bucket {
         let rates = samples.map { Double($0.outputTokens) / $0.durationSeconds }.sorted()
         let middle = rates.count / 2
         let median = rates.isEmpty ? 0 : rates.count.isMultiple(of: 2)
@@ -96,6 +130,7 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
         return Bucket(
             model: model,
             requestCount: samples.count,
+            totalRequestCount: max(totalRequestCount, samples.count),
             outputTokens: samples.reduce(0) { $0 + $1.outputTokens },
             seconds: samples.reduce(0) { $0 + $1.durationSeconds },
             medianTokensPerSecond: median)
@@ -132,6 +167,10 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
 
         func samples(for provider: UsageProvider) -> [TokenOutputSpeedSample] {
             provider == .codex ? self.codex.samples : self.claude.samples
+        }
+
+        func requests(for provider: UsageProvider) -> [TokenOutputSpeedRequest] {
+            provider == .codex ? self.codex.allRequests : self.claude.allRequests
         }
     }
 
@@ -198,11 +237,18 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
         let files = try Self.recentJSONLFiles(roots: roots, modifiedSince: cutoff)
         self.evictFiles(for: provider, keeping: Set(files.map(\.url.path)))
         var samples: [TokenOutputSpeedSample] = []
+        var requests: [TokenOutputSpeedRequest] = []
         for file in files {
             try Task.checkCancellation()
-            try samples.append(contentsOf: self.samples(for: file, provider: provider))
+            let parser = try self.parsed(file, provider: provider)
+            samples.append(contentsOf: parser.samples(for: provider))
+            requests.append(contentsOf: parser.requests(for: provider))
         }
-        let snapshot = TokenOutputSpeedSnapshot(samples: samples, now: now, windowSeconds: windowSeconds)
+        let snapshot = TokenOutputSpeedSnapshot(
+            samples: samples,
+            requests: requests,
+            now: now,
+            windowSeconds: windowSeconds)
         return snapshot.isEmpty ? nil : snapshot
     }
 
@@ -227,7 +273,9 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
         self.caches[provider] = cache.filter { paths.contains($0.key) }
     }
 
-    private func samples(for file: SessionFile, provider: UsageProvider) throws -> [TokenOutputSpeedSample] {
+    /// The file's parser state after reading what was appended since the last scan; an empty state when the
+    /// file cannot be read.
+    private func parsed(_ file: SessionFile, provider: UsageProvider) throws -> ParserState {
         let key = file.url.path
         // Taken out of the cache while it is mutated so the parser state is not copied.
         self.lock.lock()
@@ -236,7 +284,7 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
 
         if let cached, cached.fileID == file.fileID, cached.size == file.size, cached.modifiedAt == file.modifiedAt {
             self.store(cached, provider: provider, key: key)
-            return cached.parser.samples(for: provider)
+            return cached.parser
         }
 
         var parser: ParserState
@@ -271,7 +319,7 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            return []
+            return ParserState()
         }
 
         self.lock.lock()
@@ -287,7 +335,7 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
                 parser: parser),
             provider: provider,
             key: key)
-        return parser.samples(for: provider)
+        return parser
     }
 
     private func store(_ file: CachedFile, provider: UsageProvider, key: String) {

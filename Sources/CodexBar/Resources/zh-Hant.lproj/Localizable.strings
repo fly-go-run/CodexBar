@@ -1422,6 +1422,7 @@
 "token_speed_vs_day_slower" = "比 24h 平均慢 %@%%";
 "token_speed_vs_day_same" = "與 24h 平均持平";
 "token_speed_help_window" = "%@：中位數 %@ tok/s · %@ 次請求";
+"token_speed_help_timed" = "速度取自其中 %@ 次已知首 token 時間的請求";
 "token_speed_help_day" = "24h 平均 %@ tok/s";
 "token_speed_help_generation" = "生成速度：從首個 token 到最後一個，不含等待首個 token 的時間";
 "token_speed_heading" = "輸出速度";

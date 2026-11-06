@@ -135,13 +135,19 @@ extension CodexBarCLI {
         var lines = ["Output speed (24h, from first token to last):"]
         for bucket in speed.models {
             let rate = String(format: "%.0f", bucket.tokensPerSecond)
-            lines.append("  \(bucket.model ?? "?"): \(rate) tok/s · \(bucket.requestCount) requests")
+            lines.append("  \(bucket.model ?? "?"): \(rate) tok/s · \(Self.requestsText(bucket))")
         }
         if let lastHour = speed.lastHour {
             let rate = String(format: "%.0f", lastHour.tokensPerSecond)
-            lines.append("  Last hour: \(rate) tok/s · \(lastHour.requestCount) requests")
+            lines.append("  Last hour: \(rate) tok/s · \(Self.requestsText(lastHour))")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// "42 requests (30 timed)": responses whose first token is unknown count but do not set the rate.
+    private static func requestsText(_ bucket: TokenOutputSpeedSnapshot.Bucket) -> String {
+        let total = "\(bucket.totalRequestCount) requests"
+        return bucket.requestCount < bucket.totalRequestCount ? "\(total) (\(bucket.requestCount) timed)" : total
     }
 
     static func renderCostText(

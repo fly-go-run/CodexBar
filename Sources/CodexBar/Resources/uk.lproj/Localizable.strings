@@ -1446,6 +1446,7 @@
 "token_speed_vs_day_slower" = "На %@%% повільніше за середнє за 24 год";
 "token_speed_vs_day_same" = "На рівні середнього за 24 год";
 "token_speed_help_window" = "%@: медіана %@ tok/s · %@ запитів";
+"token_speed_help_timed" = "Швидкість за %@ з відомим першим токеном";
 "token_speed_help_day" = "Середнє за 24 год %@ tok/s";
 "token_speed_help_generation" = "Швидкість генерації від першого токена до останнього, без очікування першого токена";
 "token_speed_heading" = "Швидкість виводу";

@@ -1449,6 +1449,7 @@
 "token_speed_vs_day_slower" = "%@%% lebih lambat dari rata-rata 24j";
 "token_speed_vs_day_same" = "Setara rata-rata 24j";
 "token_speed_help_window" = "%@: median %@ tok/s · %@ permintaan";
+"token_speed_help_timed" = "Kecepatan dari %@ dengan token pertama diketahui";
 "token_speed_help_day" = "Rata-rata 24j %@ tok/s";
 "token_speed_help_generation" = "Kecepatan pembuatan, dari token pertama hingga terakhir; waktu menunggu token pertama tidak dihitung";
 "token_speed_heading" = "Kecepatan output";

@@ -1414,6 +1414,7 @@
 "token_speed_vs_day_slower" = "24시간 평균보다 %@%% 느림";
 "token_speed_vs_day_same" = "24시간 평균 수준";
 "token_speed_help_window" = "%@: 중앙값 %@ tok/s · 요청 %@회";
+"token_speed_help_timed" = "첫 토큰 시각을 아는 %@회로 계산한 속도";
 "token_speed_help_day" = "24시간 평균 %@ tok/s";
 "token_speed_help_generation" = "생성 속도: 첫 토큰부터 마지막 토큰까지, 첫 토큰 대기 시간은 제외";
 "token_speed_heading" = "출력 속도";

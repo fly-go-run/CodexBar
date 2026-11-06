@@ -168,7 +168,7 @@ struct TokenSpeedSummary: Equatable {
     /// Card heading without the window, which the card shows on the right with the request count.
     var heading: String = L("token_speed_heading")
     var windowLabel: String = ""
-    /// Measurable requests behind the block in its window.
+    /// Every request in the block's window, timed or not.
     var requestCount = 0
 
     /// "近 1 小时 · 42 次请求"
@@ -225,7 +225,7 @@ extension UsageMenuCardView.Model {
                 title: L("token_speed_title_24h"),
                 rows: rows,
                 windowLabel: L("token_speed_window_24h"),
-                requestCount: snapshot.models.reduce(0) { $0 + $1.requestCount })
+                requestCount: snapshot.requestCount)
         }
         let rows = hourModels.map { bucket -> TokenSpeedSummary.Row in
             let key = bucket.model ?? ""
@@ -250,7 +250,7 @@ extension UsageMenuCardView.Model {
             title: L("token_speed_title_last_hour"),
             rows: rows,
             windowLabel: L("token_speed_window_last_hour"),
-            requestCount: snapshot.lastHour?.requestCount ?? 0)
+            requestCount: snapshot.lastHourRequestCount)
     }
 
     static let tokenSpeedAllModelsMaximumRows = 8
@@ -277,7 +277,7 @@ extension UsageMenuCardView.Model {
                     slowdown: nil)
                 row.detail = [
                     L("token_speed_window_24h"),
-                    L("token_speed_requests", codexBarLocalizedInteger(dayBucket.requestCount)),
+                    L("token_speed_requests", codexBarLocalizedInteger(dayBucket.totalRequestCount)),
                 ].joined(separator: " · ")
                 return row
             }
@@ -292,7 +292,7 @@ extension UsageMenuCardView.Model {
             row.detail = [
                 L("token_speed_window_last_hour"),
                 Self.tokenSpeedComparison(rate: hourBucket.tokensPerSecond, average: dayBucket.tokensPerSecond),
-                L("token_speed_requests", codexBarLocalizedInteger(hourBucket.requestCount)),
+                L("token_speed_requests", codexBarLocalizedInteger(hourBucket.totalRequestCount)),
             ].joined(separator: " · ")
             return row
         }
@@ -300,7 +300,7 @@ extension UsageMenuCardView.Model {
             title: L("token_speed_title_24h"),
             rows: Array(rows),
             windowLabel: L("token_speed_window_24h"),
-            requestCount: snapshot.models.reduce(0) { $0 + $1.requestCount })
+            requestCount: snapshot.requestCount)
     }
 
     /// The leader always stays; the rest need their share of the window's output or enough requests that a
@@ -333,9 +333,14 @@ extension UsageMenuCardView.Model {
             "token_speed_help_window",
             dayBucket != nil ? L("token_speed_window_last_hour") : L("token_speed_window_24h"),
             String(format: "%.0f", bucket.medianTokensPerSecond),
-            codexBarLocalizedInteger(bucket.requestCount))
+            codexBarLocalizedInteger(bucket.totalRequestCount))
+        // Responses whose first token is unknown count as requests but not toward the rate.
+        let timed = bucket.requestCount < bucket.totalRequestCount
+            ? L("token_speed_help_timed", codexBarLocalizedInteger(bucket.requestCount))
+            : nil
         let help = [
             windowFigures,
+            timed,
             dayBucket.map { L("token_speed_help_day", String(format: "%.0f", $0.tokensPerSecond)) },
             L("token_speed_help_generation"),
         ].compactMap(\.self).joined(separator: "\n")

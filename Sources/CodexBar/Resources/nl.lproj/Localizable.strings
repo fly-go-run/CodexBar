@@ -1445,6 +1445,7 @@
 "token_speed_vs_day_slower" = "%@%% langzamer dan het 24u-gemiddelde";
 "token_speed_vs_day_same" = "Gelijk aan het 24u-gemiddelde";
 "token_speed_help_window" = "%@: mediaan %@ tok/s · %@ verzoeken";
+"token_speed_help_timed" = "Snelheid uit de %@ met bekend eerste token";
 "token_speed_help_day" = "24u-gemiddelde %@ tok/s";
 "token_speed_help_generation" = "Generatiesnelheid, van eerste tot laatste token; wachten op het eerste token telt niet mee";
 "token_speed_heading" = "Uitvoersnelheid";

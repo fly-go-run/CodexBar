@@ -1448,6 +1448,7 @@
 "token_speed_vs_day_slower" = "%@٪ کندتر از میانگین ۲۴ ساعت";
 "token_speed_vs_day_same" = "هم‌سطح میانگین ۲۴ ساعت";
 "token_speed_help_window" = "%@: میانه %@ tok/s · %@ درخواست";
+"token_speed_help_timed" = "سرعت از %@ مورد با اولین توکن مشخص";
 "token_speed_help_day" = "میانگین ۲۴ ساعت %@ tok/s";
 "token_speed_help_generation" = "سرعت تولید، از اولین توکن تا آخرین؛ زمان انتظار برای اولین توکن حساب نمی‌شود";
 "token_speed_heading" = "سرعت خروجی";

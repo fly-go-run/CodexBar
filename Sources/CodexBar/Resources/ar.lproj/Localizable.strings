@@ -1448,6 +1448,7 @@
 "token_speed_vs_day_slower" = "أبطأ بنسبة %@%% من متوسط 24 ساعة";
 "token_speed_vs_day_same" = "مماثل لمتوسط 24 ساعة";
 "token_speed_help_window" = "%@: الوسيط %@ tok/s · %@ طلبات";
+"token_speed_help_timed" = "السرعة محسوبة من %@ منها معروفة الرمز الأول";
 "token_speed_help_day" = "متوسط 24 ساعة %@ tok/s";
 "token_speed_help_generation" = "سرعة التوليد من أول رمز إلى آخره، دون احتساب انتظار أول رمز";
 "token_speed_heading" = "سرعة الإخراج";

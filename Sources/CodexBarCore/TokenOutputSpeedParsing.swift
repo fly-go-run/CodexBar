@@ -230,30 +230,39 @@ enum TokenSpeedLineExtractor {
 /// and carry the final `usage.output_tokens`. A response that opens with a thinking block logs how long
 /// that block streamed (`thinkingDurationMs`), which dates its first token. Timing runs from there to the
 /// last block, so the wait for the first token (queueing, prompt processing) never counts as generation;
-/// a response without that first-token time is not measured at all rather than timed from its prompt.
+/// a response without that first-token time is counted as a request but not timed rather than timed from
+/// its prompt.
 ///
 /// The parser is incremental: it keeps the requests seen so far, so feeding it only the bytes appended
 /// to a log gives the same result as parsing the whole file again.
 struct ClaudeSessionParser: Sendable {
     private struct Request {
         let model: String
-        let startedAt: Date
+        /// Nil when the response did not open with a thinking block: it still counts as a request, but its
+        /// first token is unknown, so it is never timed.
+        let startedAt: Date?
         var completedAt: Date
         var outputTokens: Int
     }
 
-    /// `.some(nil)` marks a response whose first token is unknown, so later blocks must not revive it.
-    private var requests: [String: Request?] = [:]
+    private var requests: [String: Request] = [:]
     private var order: [String] = []
 
     var samples: [TokenOutputSpeedSample] {
         self.order.compactMap { id in
-            guard case let .some(request?) = self.requests[id] else { return nil }
+            guard let request = self.requests[id], let startedAt = request.startedAt else { return nil }
             return TokenOutputSpeedSample(
                 model: request.model,
                 outputTokens: request.outputTokens,
-                startedAt: request.startedAt,
+                startedAt: startedAt,
                 completedAt: request.completedAt)
+        }
+    }
+
+    /// Every response, timed or not.
+    var allRequests: [TokenOutputSpeedRequest] {
+        self.order.compactMap { id in
+            self.requests[id].map { TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt) }
         }
     }
 
@@ -281,8 +290,7 @@ struct ClaudeSessionParser: Sendable {
         else { return }
         let output = ((message["usage"] as? [String: Any])?["output_tokens"] as? NSNumber)?.intValue
 
-        if let existing = self.requests[id] {
-            guard var request = existing else { return }
+        if var request = self.requests[id] {
             request.completedAt = max(request.completedAt, timestamp)
             if let output { request.outputTokens = max(request.outputTokens, output) }
             self.requests[id] = request
@@ -290,15 +298,11 @@ struct ClaudeSessionParser: Sendable {
         }
         self.order.append(id)
         // Only the response's first line can date its first token.
-        guard let thinkingMilliseconds = (object["thinkingDurationMs"] as? NSNumber)?.doubleValue,
-              thinkingMilliseconds >= 0
-        else {
-            self.requests[id] = .some(nil)
-            return
-        }
+        let thinkingMilliseconds = ((object["thinkingDurationMs"] as? NSNumber)?.doubleValue)
+            .flatMap { $0 >= 0 ? $0 : nil }
         self.requests[id] = Request(
             model: model,
-            startedAt: timestamp.addingTimeInterval(-thinkingMilliseconds / 1000),
+            startedAt: thinkingMilliseconds.map { timestamp.addingTimeInterval(-$0 / 1000) },
             completedAt: timestamp,
             outputTokens: output ?? 0)
     }
@@ -315,12 +319,15 @@ struct ClaudeSessionParser: Sendable {
 ///
 /// Timing runs from the first output item, dated by the `item_completed` event of its reasoning or message
 /// (`started_at_ms`), so the wait for the first token never counts as generation. A request whose first
-/// output has no such start (it opens with a tool call, or the log predates the field) is not measured.
+/// output has no such start (it opens with a tool call, or the log predates the field) is counted but not
+/// timed.
 ///
 /// Incremental like `ClaudeSessionParser`: model, startedAt, outputStartedAt, completedAt and nextStartedAt
 /// carry across appended chunks.
 struct CodexSessionParser: Sendable {
     private(set) var samples: [TokenOutputSpeedSample] = []
+    /// Every request that reported its tokens, timed or not.
+    private(set) var allRequests: [TokenOutputSpeedRequest] = []
     private var model: String?
     private var startedAt: Date?
     private var outputStartedAt: Date?
@@ -432,12 +439,15 @@ struct CodexSessionParser: Sendable {
         case ("event_msg", "token_count"):
             guard self.startedAt != nil, let end = self.completedAt else { return }
             guard let outputTokens = line.outputTokens else { return }
-            if let model = self.model, let start = self.outputStartedAt {
-                self.samples.append(TokenOutputSpeedSample(
-                    model: model,
-                    outputTokens: outputTokens,
-                    startedAt: start,
-                    completedAt: end))
+            if let model = self.model {
+                self.allRequests.append(TokenOutputSpeedRequest(model: model, completedAt: end))
+                if let start = self.outputStartedAt {
+                    self.samples.append(TokenOutputSpeedSample(
+                        model: model,
+                        outputTokens: outputTokens,
+                        startedAt: start,
+                        completedAt: end))
+                }
             }
             self.startedAt = self.nextStartedAt
             self.outputStartedAt = nil

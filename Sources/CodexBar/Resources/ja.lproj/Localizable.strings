@@ -1444,6 +1444,7 @@
 "token_speed_vs_day_slower" = "24時間平均より %@%% 遅い";
 "token_speed_vs_day_same" = "24時間平均並み";
 "token_speed_help_window" = "%@：中央値 %@ tok/s · %@ リクエスト";
+"token_speed_help_timed" = "速度は最初のトークン時刻がわかる %@ 件から算出";
 "token_speed_help_day" = "24時間平均 %@ tok/s";
 "token_speed_help_generation" = "生成速度（最初のトークンから最後まで。最初のトークンまでの待ち時間は含まない）";
 "token_speed_heading" = "出力速度";

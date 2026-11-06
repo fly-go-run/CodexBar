@@ -32,7 +32,7 @@ struct TokenOutputSpeedTests {
                 "type": "assistant", "uuid": "m2", "parentUuid": "m1", "timestamp": "2026-10-10T11:37:05.000Z",
                 "message": ["id": "msg_1", "model": "claude-opus-4-1", "usage": ["output_tokens": 400]],
             ],
-            // Opens without a thinking block: its first token is unknown, so it is not measured at all, even
+            // Opens without a thinking block: its first token is unknown, so it is counted but not timed, even
             // when a later block of the same response carries a thinking duration.
             [
                 "type": "assistant", "uuid": "m3", "parentUuid": "m2", "timestamp": "2026-10-10T11:38:00.000Z",
@@ -64,6 +64,18 @@ struct TokenOutputSpeedTests {
         #expect(try sample.startedAt == (Self.date("2026-10-10T11:37:01.500Z")))
         #expect(sample.durationSeconds == 3.5)
         #expect(samples.last?.durationSeconds == 2)
+
+        // Every real response counts as a request, timed or not; the synthetic one does not.
+        var parser = ClaudeSessionParser()
+        for line in data.split(separator: 0x0A) {
+            parser.consume(line: Data(line), truncated: false)
+        }
+        #expect(parser.allRequests.count == 3)
+        #expect(try parser.allRequests.map(\.completedAt) == [
+            Self.date("2026-10-10T11:37:05.000Z"),
+            Self.date("2026-10-10T11:38:02.000Z"),
+            Self.date("2026-10-10T11:39:02.000Z"),
+        ])
     }
 
     @Test
@@ -103,7 +115,7 @@ struct TokenOutputSpeedTests {
             completed("2026-10-08T14:30:32.000Z", "Reasoning", startedAt: "2026-10-08T14:30:31.500Z"),
             item("2026-10-08T14:30:32.000Z", ["type": "message", "role": "assistant"]),
             tokens("2026-10-08T14:30:32.100Z", 120),
-            // Opens with a tool call, so the first token is unknown and the request is not measured.
+            // Opens with a tool call, so the first token is unknown: the request counts but is not timed.
             item("2026-10-08T14:30:40.000Z", ["type": "message", "role": "user"]),
             item("2026-10-08T14:30:45.000Z", ["type": "function_call"]),
             tokens("2026-10-08T14:30:45.100Z", 80),
@@ -119,6 +131,13 @@ struct TokenOutputSpeedTests {
         #expect(samples.map(\.durationSeconds) == [3.5, 1])
         #expect(try samples[1].startedAt == (Self.date("2026-10-08T14:30:31.000Z")))
         #expect(samples.allSatisfy { $0.model == "gpt-5" })
+
+        var parser = CodexSessionParser()
+        for line in data.split(separator: 0x0A) {
+            parser.consume(line: Data(line), truncated: false)
+        }
+        #expect(parser.allRequests.count == 3)
+        #expect(parser.allRequests.allSatisfy { $0.model == "gpt-5" })
     }
 
     @Test
@@ -406,6 +425,37 @@ struct TokenOutputSpeedTests {
     }
 
     @Test
+    func `request counts include responses whose first token is unknown`() throws {
+        let now = try Self.date("2026-10-10T12:00:00.000Z")
+        let opus = "claude-opus-4-1-20250805"
+        let timed = [5.0, 10, 15].map { Self.speedSample(opus, 900, minutesAgo: $0, now: now) }
+        // Two more responses this hour and one earlier today opened with a tool call, so they were never timed.
+        let untimed = [8.0, 12, 300].map {
+            TokenOutputSpeedRequest(model: opus, completedAt: now.addingTimeInterval(-$0 * 60))
+        }
+        let snapshot = TokenOutputSpeedSnapshot(
+            samples: timed,
+            requests: timed.map { TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt) } + untimed,
+            now: now)
+
+        #expect(snapshot.requestCount == 6)
+        #expect(snapshot.lastHourRequestCount == 5)
+        #expect(snapshot.lastHourModels.map(\.requestCount) == [3])
+        #expect(snapshot.lastHourModels.map(\.totalRequestCount) == [5])
+
+        let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
+        #expect(summary.requestCount == 5)
+        #expect(summary.windowSummary
+            == "\(L("token_speed_window_last_hour")) · \(L("token_speed_requests", codexBarLocalizedInteger(5)))")
+        let help = try #require(summary.rows.first?.help)
+        #expect(help.contains(L("token_speed_help_timed", codexBarLocalizedInteger(3))))
+
+        let all = try #require(UsageMenuCardView.Model.tokenSpeedAllModelsSummary(snapshot))
+        #expect(all.requestCount == 6)
+        #expect(all.rows.first?.detail?.hasSuffix(L("token_speed_requests", codexBarLocalizedInteger(5))) == true)
+    }
+
+    @Test
     func `speed comparison reads steady near the average and warns only when clearly slower`() {
         typealias Model = UsageMenuCardView.Model
         #expect(Model.tokenSpeedComparison(rate: 103, average: 100) == L("token_speed_vs_day_same"))
@@ -443,6 +493,11 @@ struct TokenOutputSpeedTests {
                 "timestamp": formatter.string(from: now.addingTimeInterval(-10)), "thinkingDurationMs": 10000,
                 "message": ["id": "msg_1", "model": "claude-sonnet-4-5", "usage": ["output_tokens": 500]],
             ],
+            [
+                "type": "assistant", "uuid": "m2", "parentUuid": "m1",
+                "timestamp": formatter.string(from: now.addingTimeInterval(-5)),
+                "message": ["id": "msg_2", "model": "claude-sonnet-4-5", "usage": ["output_tokens": 40]],
+            ],
         ])
         let recent = project.appendingPathComponent("recent.jsonl")
         let stale = project.appendingPathComponent("stale.jsonl")
@@ -459,6 +514,8 @@ struct TokenOutputSpeedTests {
 
         #expect(snapshot.models.count == 1)
         #expect(snapshot.models[0].requestCount == 1)
+        #expect(snapshot.models[0].totalRequestCount == 2)
+        #expect(snapshot.requestCount == 2)
         #expect(snapshot.models[0].tokensPerSecond == 50)
     }
 }

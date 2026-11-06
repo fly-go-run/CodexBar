@@ -1449,6 +1449,7 @@
 "token_speed_vs_day_slower" = "%@%% wolniej niż średnia 24h";
 "token_speed_vs_day_same" = "Na poziomie średniej 24h";
 "token_speed_help_window" = "%@: mediana %@ tok/s · %@ żądań";
+"token_speed_help_timed" = "Prędkość z %@ ze znanym pierwszym tokenem";
 "token_speed_help_day" = "Średnia 24h %@ tok/s";
 "token_speed_help_generation" = "Szybkość generowania od pierwszego do ostatniego tokenu, bez czasu oczekiwania na pierwszy token";
 "token_speed_heading" = "Szybkość wyjścia";

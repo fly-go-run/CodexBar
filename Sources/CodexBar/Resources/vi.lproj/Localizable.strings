@@ -1447,6 +1447,7 @@
 "token_speed_vs_day_slower" = "Chậm hơn TB 24h %@%%";
 "token_speed_vs_day_same" = "Ngang TB 24h";
 "token_speed_help_window" = "%@: trung vị %@ tok/s · %@ yêu cầu";
+"token_speed_help_timed" = "Tốc độ từ %@ yêu cầu biết token đầu tiên";
 "token_speed_help_day" = "TB 24h %@ tok/s";
 "token_speed_help_generation" = "Tốc độ tạo, từ token đầu tiên đến cuối cùng; không tính thời gian chờ token đầu tiên";
 "token_speed_heading" = "Tốc độ đầu ra";
