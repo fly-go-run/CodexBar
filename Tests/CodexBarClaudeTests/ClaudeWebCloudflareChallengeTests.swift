@@ -31,10 +31,77 @@ struct ClaudeWebCloudflareChallengeTests {
     }
 
     @Test
-    func `ordinary forbidden response retains web sign in guidance`() async {
+    func `forbidden response without a session error is a rejected request`() async {
         let error = await Self.fetchError(statusCode: 403, headers: [:], body: "forbidden")
 
+        guard case let .requestRejected(detail) = error else {
+            Issue.record("Expected requestRejected, got \(error)")
+            return
+        }
+        #expect(detail == "non-JSON body")
+        #expect(error.localizedDescription.hasPrefix(ClaudeWebAPIFetcher.FetchError.requestRejectedPrefix))
+        #expect(error.localizedDescription != ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription)
+    }
+
+    @Test
+    func `HTML block page without challenge markers is a rejected request`() async {
+        let error = await Self.fetchError(
+            statusCode: 403,
+            headers: ["Content-Type": "text/html; charset=UTF-8"],
+            body: "<html><title>Access denied</title><body>Error 1020</body></html>")
+
+        guard case let .requestRejected(detail) = error else {
+            Issue.record("Expected requestRejected, got \(error)")
+            return
+        }
+        #expect(detail == "HTML page")
+    }
+
+    @Test
+    func `unrelated JSON permission error is a rejected request with its type`() async {
+        let error = await Self.fetchError(
+            statusCode: 403,
+            headers: ["Content-Type": "application/json"],
+            body: #"{"type":"error","error":{"type":"permission_error","message":"Request not allowed"}}"#)
+
+        guard case let .requestRejected(detail) = error else {
+            Issue.record("Expected requestRejected, got \(error)")
+            return
+        }
+        #expect(detail == "json: permission_error")
+    }
+
+    @Test(arguments: [
+        #"{"type":"error","error":{"type":"permission_error","message":"Invalid authorization","#
+            + #""details":{"error_visibility":"user_facing","error_code":"account_session_invalid"}}}"#,
+        #"{"type":"error","error":{"type":"authentication_error","message":"Unauthorized"}}"#,
+        #"{"type":"error","error":{"type":"permission_error","message":"Invalid authorization"}}"#,
+    ])
+    func `JSON session errors keep web sign in guidance`(body: String) async {
+        let error = await Self.fetchError(
+            statusCode: 403,
+            headers: ["Content-Type": "application/json"],
+            body: body)
+
         #expect(error.localizedDescription == ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription)
+    }
+
+    @Test
+    func `rejected request detail never carries free text from the body`() throws {
+        let url = try #require(URL(string: "https://claude.ai/api/organizations"))
+        let response = try #require(HTTPURLResponse(
+            url: url,
+            statusCode: 403,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]))
+        let body = #"{"error":{"type":"blocked for user@example.com","message":"Your region is not supported"}}"#
+        let error = ClaudeWebAPIFetcher.forbiddenError(response: response, data: Data(body.utf8))
+
+        guard case let .requestRejected(detail) = error else {
+            Issue.record("Expected requestRejected, got \(error)")
+            return
+        }
+        #expect(detail == "json")
     }
 
     @Test

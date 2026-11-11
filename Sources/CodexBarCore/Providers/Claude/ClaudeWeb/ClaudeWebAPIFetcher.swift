@@ -143,6 +143,9 @@ public enum ClaudeWebAPIFetcher {
         case invalidResponse
         case unauthorized
         case cloudflareChallenge
+        /// A 403 that names neither an invalid session nor a Cloudflare challenge, e.g. an IP or region block.
+        /// `detail` is a short, sanitized hint (body kind or error type/code), never the response body.
+        case requestRejected(detail: String?)
         case serverError(statusCode: Int)
         case noOrganization
         case organizationNotFound(String)
@@ -165,6 +168,9 @@ public enum ClaudeWebAPIFetcher {
                 "claude.ai is behind a Cloudflare challenge, often caused by VPN or datacenter networks. " +
                     "Re-authenticating will not help. Switch Claude Usage source to OAuth in Settings " +
                     "(Usage credits balance will be unavailable), or try a different network."
+            case let .requestRejected(detail):
+                Self.requestRejectedPrefix + (detail.map { " (HTTP 403, \($0))" } ?? " (HTTP 403)") +
+                    ". This usually comes from the network or IP, not the sign-in; signing in again will not help."
             case let .serverError(code):
                 "Claude API error: HTTP \(code)"
             case .noOrganization:
@@ -173,6 +179,8 @@ public enum ClaudeWebAPIFetcher {
                 "Claude organization '\(id)' was not found for this session."
             }
         }
+
+        public static let requestRejectedPrefix = "claude.ai refused the request"
     }
 
     /// Claude usage data from the API
@@ -577,9 +585,66 @@ extension ClaudeWebAPIFetcher {
         case 403 where self.isCloudflareChallenge(response: response, data: data):
             .cloudflareChallenge
         case 403:
-            .unauthorized
+            self.forbiddenError(response: response, data: data)
         default:
             .serverError(statusCode: response.statusCode)
+        }
+    }
+
+    /// claude.ai answers an expired or revoked session with a JSON 403. Any other 403 (an HTML block page, an empty
+    /// body, an unrelated permission error) is a rejected request: asking the user to sign in again cannot fix it,
+    /// and treating it as a dead session would also discard a still-valid cached cookie.
+    static func forbiddenError(response: HTTPURLResponse, data: Data) -> FetchError {
+        let body = ForbiddenBody(data: data, contentType: response.value(forHTTPHeaderField: "Content-Type"))
+        if body.indicatesInvalidSession { return .unauthorized }
+        return .requestRejected(detail: body.diagnostic)
+    }
+
+    struct ForbiddenBody {
+        let kind: String
+        let errorType: String?
+        let errorCode: String?
+        let message: String?
+
+        init(data: Data, contentType: String?) {
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let error = json?["error"] as? [String: Any]
+            let details = error?["details"] as? [String: Any]
+            self.errorType = Self.token(error?["type"] ?? json?["type"])
+            self.errorCode = Self.token(details?["error_code"] ?? error?["code"])
+            self.message = (error?["message"] as? String)?.lowercased()
+            if json != nil {
+                self.kind = "json"
+            } else if data.isEmpty {
+                self.kind = "empty body"
+            } else if contentType?.localizedCaseInsensitiveContains("html") == true ||
+                String(bytes: data.prefix(512), encoding: .utf8)?.localizedCaseInsensitiveContains("<html") == true
+            {
+                self.kind = "HTML page"
+            } else {
+                self.kind = "non-JSON body"
+            }
+        }
+
+        var indicatesInvalidSession: Bool {
+            if self.errorType == "authentication_error" { return true }
+            if let code = self.errorCode, code.contains("session") || code.contains("auth") { return true }
+            guard let message else { return false }
+            return ["invalid authorization", "session", "log in", "login", "sign in", "logged out"]
+                .contains { message.contains($0) }
+        }
+
+        /// Short and sanitized: only the body kind and identifier-like error fields, never free text.
+        var diagnostic: String {
+            [self.errorType, self.errorCode].compactMap(\.self).first.map { "\(self.kind): \($0)" } ?? self.kind
+        }
+
+        private static func token(_ value: Any?) -> String? {
+            guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  !text.isEmpty, text.count <= 64,
+                  text.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == "." })
+            else { return nil }
+            return text
         }
     }
 

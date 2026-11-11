@@ -1425,9 +1425,13 @@ extension UsageStore {
         if case ClaudeWebAPIFetcher.FetchError.cloudflareChallenge = error {
             return true
         }
+        if case ClaudeWebAPIFetcher.FetchError.requestRejected = error {
+            return true
+        }
+        let message = error.localizedDescription
         return [
             ClaudeWebAPIFetcher.FetchError.unauthorized.localizedDescription,
             ClaudeWebAPIFetcher.FetchError.cloudflareChallenge.localizedDescription,
-        ].contains(error.localizedDescription)
+        ].contains(message) || message.hasPrefix(ClaudeWebAPIFetcher.FetchError.requestRejectedPrefix)
     }
 }

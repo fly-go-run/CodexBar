@@ -16,6 +16,49 @@ struct ClaudeWebBackgroundRecoveryTests {
         "(Usage credits balance will be unavailable), or try a different network."
 
     @Test
+    func `rejected request preserves cached cookie without browser recovery`() async {
+        await self.withIsolatedCookieCache {
+            CookieHeaderCache.store(
+                provider: .claude,
+                cookieHeader: "sessionKey=sk-ant-current-token",
+                sourceLabel: "Chrome")
+            defer { CookieHeaderCache.clear(provider: .claude) }
+            let replacement = ClaudeWebAPIFetcher.SessionKeyInfo(
+                key: "sk-ant-should-not-import",
+                sourceLabel: "Safari",
+                cookieCount: 1)
+
+            do {
+                _ = try await ClaudeWebSessionKeyImport.$overrideForTesting.withValue(replacement) {
+                    try await self.withClaudeWebStub { request in
+                        let url = try #require(request.url)
+                        #expect(request.value(forHTTPHeaderField: "Cookie") == "sessionKey=sk-ant-current-token")
+                        if url.path == "/api/organizations" {
+                            let response = try #require(HTTPURLResponse(
+                                url: url,
+                                statusCode: 403,
+                                httpVersion: "HTTP/1.1",
+                                headerFields: ["Content-Type": "text/html"]))
+                            return (response, Data("<html>Access denied</html>".utf8))
+                        }
+                        return try Self.response(for: request, setCookie: nil)
+                    } operation: {
+                        try await ClaudeWebAPIFetcher.fetchUsage(
+                            browserDetection: BrowserDetection(cacheTTL: 0))
+                    }
+                }
+                Issue.record("Expected rejected request")
+            } catch {
+                #expect(error.localizedDescription.hasPrefix(ClaudeWebAPIFetcher.FetchError.requestRejectedPrefix))
+            }
+
+            let cached = CookieHeaderCache.load(provider: .claude)
+            #expect(cached?.cookieHeader == "sessionKey=sk-ant-current-token")
+            #expect(cached?.sourceLabel == "Chrome")
+        }
+    }
+
+    @Test
     func `Cloudflare challenge preserves cached cookie without browser recovery`() async {
         await self.withIsolatedCookieCache {
             CookieHeaderCache.store(

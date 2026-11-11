@@ -301,6 +301,14 @@ struct ClaudeWebRecoveryMenuTests {
         #expect(!actions.contains { $0.0 == "Re-login at claude.ai" })
     }
 
+    @Test(arguments: [ClaudeUsageDataSource.web, .auto])
+    func `rejected request does not offer relogin`(source: ClaudeUsageDataSource) {
+        let error = ClaudeWebAPIFetcher.FetchError.requestRejected(detail: "HTML page").localizedDescription
+        let actions = self.actions(error: error, source: source)
+
+        #expect(!actions.contains { $0.0 == "Re-login at claude.ai" })
+    }
+
     @Test
     func `unreadable OAuth credentials open Claude settings`() {
         let actions = self.actions(
