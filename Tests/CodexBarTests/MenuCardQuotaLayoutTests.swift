@@ -27,41 +27,30 @@ struct MenuCardQuotaLayoutTests {
     }
 
     @Test
-    func `the tightest quota leads and the rest keep their order in the grid`() {
+    func `the session quota leads even when another quota has less left`() {
         let layout = Model.quotaLayout(for: [
-            Self.metric("primary", percent: 86),
-            Self.metric("secondary", percent: 12),
-            Self.metric("tertiary", percent: 100),
+            Self.metric("primary", percent: 88),
+            Self.metric("secondary", percent: 89),
+            Self.metric("tertiary", percent: 12),
         ])
-        // An untouched quota still gets its bar in the grid.
         #expect(layout == Model.QuotaLayout(
-            leadID: "secondary",
-            compactIDs: ["primary", "tertiary"],
+            leadID: "primary",
+            compactIDs: ["secondary", "tertiary"],
             fullIDs: []))
     }
 
     @Test
-    func `used percentages rank by what is left`() {
+    func `status or card rows stay full width and never lead`() {
         let layout = Model.quotaLayout(for: [
-            Self.metric("primary", percent: 30, style: .used),
-            Self.metric("secondary", percent: 90, style: .used),
-        ])
-        #expect(layout.leadID == "secondary")
-        #expect(layout.compactIDs == ["primary"])
-    }
-
-    @Test
-    func `ties keep the first quota and status or card rows stay full width`() {
-        let layout = Model.quotaLayout(for: [
+            Self.metric("review", percent: 0, statusText: "Unavailable"),
             Self.metric("primary", percent: 50),
             Self.metric("extra", percent: 10, cardStyle: true),
-            Self.metric("secondary", percent: 50),
-            Self.metric("review", percent: 0, statusText: "Unavailable"),
+            Self.metric("secondary", percent: 20),
         ])
         #expect(layout == Model.QuotaLayout(
             leadID: "primary",
             compactIDs: ["secondary"],
-            fullIDs: ["extra", "review"]))
+            fullIDs: ["review", "extra"]))
     }
 
     @Test

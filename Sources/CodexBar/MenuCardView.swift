@@ -627,7 +627,7 @@ private struct UsageMenuCardUsageContentView: View {
             emphasized: emphasized)
     }
 
-    /// Arranged from the layout model so a live tick that changes the tightest quota cannot resize the row;
+    /// Arranged from the layout model so a live tick cannot resize the row;
     /// the values shown are the live ones.
     @ViewBuilder
     private var metricRows: some View {

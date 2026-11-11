@@ -7,7 +7,7 @@ struct MetricRow: View {
     let title: String
     let progressColor: Color
     var compact = false
-    /// The card's tightest quota: a larger percentage that turns orange when little is left.
+    /// The card's lead quota: a larger percentage that turns orange when little is left.
     var emphasized = false
     @Environment(\.menuItemHighlighted) private var isHighlighted
 

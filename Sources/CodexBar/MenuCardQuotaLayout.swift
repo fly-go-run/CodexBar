@@ -2,9 +2,9 @@ import CodexBarCore
 import SwiftUI
 
 extension UsageMenuCardView.Model {
-    /// How the card arranges its quota rows: the tightest quota leads at full size, the other plain quotas
-    /// sit in a compact two-column grid below it, and rows with their own layout (status text, card style)
-    /// keep their full row after that.
+    /// How the card arranges its quota rows: the provider's first plain quota (the session window) leads at
+    /// full size, the other plain quotas sit in a compact two-column grid below it in provider order, and rows
+    /// with their own layout (status text, card style) keep their full row after that.
     struct QuotaLayout: Equatable {
         let leadID: String?
         let compactIDs: [String]
@@ -18,17 +18,11 @@ extension UsageMenuCardView.Model {
         }
     }
 
-    /// The lead only exists when there is something to rank: with a single plain quota the card keeps
-    /// its ordinary rows.
+    /// The order is fixed rather than ranked by what is left, so a rarely used model quota never pushes
+    /// the session window out of the lead. With a single plain quota the card keeps its ordinary rows.
     static func quotaLayout(for metrics: [Metric]) -> QuotaLayout {
         let plain = metrics.filter { $0.statusText == nil && !$0.cardStyle }
-        guard plain.count >= 2,
-              let lead = plain.enumerated().min(by: { lhs, rhs in
-                  lhs.element.remainingPercent != rhs.element.remainingPercent
-                      ? lhs.element.remainingPercent < rhs.element.remainingPercent
-                      : lhs.offset < rhs.offset
-              })?.element
-        else {
+        guard plain.count >= 2, let lead = plain.first else {
             return QuotaLayout(leadID: nil, compactIDs: [], fullIDs: metrics.map(\.id))
         }
         let plainIDs = Set(plain.map(\.id))
