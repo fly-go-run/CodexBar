@@ -56,8 +56,9 @@ struct InlineTokenSpeedRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The window of a row on its 24h rate is named in its sentence below, so the label is the model alone.
     private func modelLabel(_ row: TokenSpeedSummary.Row) -> some View {
-        Text([row.model, row.windowNote].compactMap(\.self).joined(separator: " · "))
+        Text(row.model)
             .font(.subheadline)
             .lineLimit(1)
             .truncationMode(.tail)

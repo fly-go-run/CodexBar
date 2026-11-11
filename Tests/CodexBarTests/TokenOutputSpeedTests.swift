@@ -225,7 +225,7 @@ struct TokenOutputSpeedTests {
         ])
         #expect(Model.tokenOutputSpeedLines(busy) == summary.lines)
 
-        // Models that only ran earlier in the day are not listed while the last hour is busy.
+        // A model that only ran earlier in the day follows the last hour's models on its 24h rate.
         let switched = TokenOutputSpeedSnapshot(
             samples: [
                 sample(sonnet, 600, minutesAgo: 5),
@@ -235,8 +235,12 @@ struct TokenOutputSpeedTests {
             ],
             now: now)
         let switchedSummary = try #require(Model.tokenSpeedSummary(switched))
-        #expect(switchedSummary.rows.map(\.model) == ["Sonnet 4.5"])
-        #expect(switchedSummary.rows.first?.value == "60 tok/s")
+        #expect(switchedSummary.rows.map(\.headline) == [
+            Row(model: "Sonnet 4.5", value: "60 tok/s", windowNote: nil, slowdownPercent: nil),
+            Row(model: "Opus 4.1", value: "50 tok/s", windowNote: window24h, slowdownPercent: nil),
+        ])
+        #expect(switchedSummary.rows.last?.detail
+            == "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(1)))")
 
         // A slowdown compares the model with its own 24h average; a model under 10% of the output is left out.
         let slow = TokenOutputSpeedSnapshot(
@@ -298,6 +302,37 @@ struct TokenOutputSpeedTests {
     }
 
     @Test
+    func `busy hour fills the free rows with the day's other models on their 24h rate`() throws {
+        let now = try Self.date("2026-10-10T12:00:00.000Z")
+        func samples(_ model: String, _ tokens: Int, count: Int, from minutesAgo: Double) -> [TokenOutputSpeedSample] {
+            (0..<count).map { Self.speedSample(model, tokens, minutesAgo: minutesAgo + Double($0) * 5, now: now) }
+        }
+        // Only Opus ran this hour. Sonnet and Haiku ran earlier today; Sonnet produced more, so it comes first.
+        // A fourth model of the day stays out because the block holds three.
+        let snapshot = TokenOutputSpeedSnapshot(
+            samples: samples("claude-opus-4-1", 900, count: 10, from: 2)
+                + samples("claude-haiku-4-5", 400, count: 4, from: 200)
+                + samples("claude-sonnet-4-5", 600, count: 6, from: 400)
+                + samples("model-d", 300, count: 3, from: 600),
+            now: now)
+        typealias Row = TokenSpeedSummary.Row
+        let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
+        let window24h = L("token_speed_window_24h")
+        #expect(summary.title == L("token_speed_title_last_hour"))
+        #expect(summary.requestCount == 10)
+        #expect(summary.rows.map(\.headline) == [
+            Row(model: "Opus 4.1", value: "90 tok/s", windowNote: nil, slowdownPercent: nil),
+            Row(model: "Sonnet 4.5", value: "60 tok/s", windowNote: window24h, slowdownPercent: nil),
+            Row(model: "Haiku 4.5", value: "40 tok/s", windowNote: window24h, slowdownPercent: nil),
+        ])
+        #expect(summary.rows.map(\.detail) == [
+            L("token_speed_vs_day_same"),
+            "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(6)))",
+            "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(4)))",
+        ])
+    }
+
+    @Test
     func `speed summary keeps a small model the user ran enough requests on`() throws {
         let now = try Self.date("2026-10-10T12:00:00.000Z")
         func samples(_ model: String, _ tokens: Int, count: Int) -> [TokenOutputSpeedSample] {
@@ -324,8 +359,8 @@ struct TokenOutputSpeedTests {
         let opus = "claude-opus-4-1-20250805"
         let sonnet = "claude-sonnet-4-5"
         let haiku = "claude-haiku-4-5"
-        // Opus is busy this hour and slower than earlier; Sonnet and a tiny Haiku share only ran earlier, which
-        // the card leaves out but the submenu still lists with their 24h rates.
+        // Opus is busy this hour and slower than earlier; Sonnet and a tiny Haiku share only ran earlier. The card
+        // fills in Sonnet but leaves Haiku out; the submenu lists both with their 24h rates.
         let snapshot = TokenOutputSpeedSnapshot(
             samples: busy(opus, 300) + [
                 Self.speedSample(opus, 9000, minutesAgo: 300, seconds: 100, now: now),
@@ -335,7 +370,7 @@ struct TokenOutputSpeedTests {
             ],
             now: now)
         typealias Model = UsageMenuCardView.Model
-        #expect(Model.tokenSpeedSummary(snapshot)?.rows.map(\.model) == ["Opus 4.1"])
+        #expect(Model.tokenSpeedSummary(snapshot)?.rows.map(\.model) == ["Opus 4.1", "Sonnet 4.5"])
 
         let summary = try #require(Model.tokenSpeedAllModelsSummary(snapshot))
         #expect(summary.rows.map(\.model) == ["Opus 4.1", "Sonnet 4.5", "Haiku 4.5"])
@@ -417,11 +452,13 @@ struct TokenOutputSpeedTests {
         #expect(!lead.detailIsWarning)
         #expect(lead.help?.contains(L("token_speed_help_day", "75")) == true)
 
-        // A model on its 24h rate has nothing to compare with, so it has no sentence.
+        // A model on its 24h rate has nothing to compare with; its sentence names the window instead.
         let fallback = try #require(summary.rows.last)
         #expect(fallback.windowNote == L("token_speed_window_24h"))
         #expect(fallback.baseline == 60)
-        #expect(fallback.detail == nil)
+        #expect(fallback.detail
+            == "\(L("token_speed_window_24h")) · \(L("token_speed_requests", codexBarLocalizedInteger(1)))")
+        #expect(!fallback.detailIsWarning)
     }
 
     @Test

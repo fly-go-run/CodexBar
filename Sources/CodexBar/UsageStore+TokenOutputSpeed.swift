@@ -125,7 +125,8 @@ struct TokenSpeedSummary: Equatable {
     struct Row: Equatable {
         let model: String
         let value: String
-        /// Set when this model had too few requests in the last hour and shows its 24h rate instead.
+        /// Set when the last-hour block shows this model on its 24h rate: too few requests this hour, or only
+        /// used earlier in the day.
         let windowNote: String?
         /// How much slower the last hour ran than this model's 24h average, when that is worth flagging.
         let slowdownPercent: Int?
@@ -204,8 +205,9 @@ extension UsageMenuCardView.Model {
     static let tokenSpeedMaximumRows = 3
 
     /// Lists the models of the last hour while at least one of them has enough requests there for a stable
-    /// number; a listed model with too few of its own falls back to its 24h rate, marked as such. Otherwise
-    /// the block lists the models of the last 24h.
+    /// number; a listed model with too few of its own falls back to its 24h rate, marked as such. Free rows
+    /// then go to the other models of the last 24h on their 24h rate, so models used earlier today stay in
+    /// view. Without a busy hour the block lists the models of the last 24h.
     static func tokenSpeedSummary(_ snapshot: TokenOutputSpeedSnapshot?) -> TokenSpeedSummary? {
         guard let snapshot, !snapshot.models.isEmpty else { return nil }
         let dayBuckets = Dictionary(
@@ -227,17 +229,12 @@ extension UsageMenuCardView.Model {
                 windowLabel: L("token_speed_window_24h"),
                 requestCount: snapshot.requestCount)
         }
-        let rows = hourModels.map { bucket -> TokenSpeedSummary.Row in
+        var rows = hourModels.map { bucket -> TokenSpeedSummary.Row in
             let key = bucket.model ?? ""
             let dayBucket = dayBuckets[key]
             let trend = snapshot.recentRates[key] ?? []
             guard bucket.requestCount >= Self.tokenSpeedLastHourMinimumRequests, let dayBucket else {
-                return Self.tokenSpeedRow(
-                    bucket: dayBucket ?? bucket,
-                    dayBucket: nil,
-                    trend: trend,
-                    windowNote: L("token_speed_window_24h"),
-                    slowdown: nil)
+                return Self.tokenSpeedDayRateRow(bucket: dayBucket ?? bucket, trend: trend)
             }
             return Self.tokenSpeedRow(
                 bucket: bucket,
@@ -245,6 +242,13 @@ extension UsageMenuCardView.Model {
                 trend: trend,
                 windowNote: nil,
                 slowdown: Self.tokenSpeedSlowdown(rate: bucket.tokensPerSecond, average: dayBucket.tokensPerSecond))
+        }
+        let hourKeys = Set(hourModels.map { $0.model ?? "" })
+        let earlier = Self.tokenSpeedListedBuckets(snapshot.models, limit: nil)
+            .filter { !hourKeys.contains($0.model ?? "") }
+            .prefix(max(0, Self.tokenSpeedMaximumRows - rows.count))
+        rows += earlier.map { bucket in
+            Self.tokenSpeedDayRateRow(bucket: bucket, trend: snapshot.recentRates[bucket.model ?? ""] ?? [])
         }
         return TokenSpeedSummary(
             title: L("token_speed_title_last_hour"),
@@ -275,10 +279,7 @@ extension UsageMenuCardView.Model {
                     trend: trend,
                     windowNote: nil,
                     slowdown: nil)
-                row.detail = [
-                    L("token_speed_window_24h"),
-                    L("token_speed_requests", codexBarLocalizedInteger(dayBucket.totalRequestCount)),
-                ].joined(separator: " · ")
+                row.detail = Self.tokenSpeedDayWindowDetail(dayBucket)
                 return row
             }
             var row = Self.tokenSpeedRow(
@@ -306,17 +307,42 @@ extension UsageMenuCardView.Model {
     /// The leader always stays; the rest need their share of the window's output or enough requests that a
     /// smaller model the user switched to briefly still shows up.
     private static func tokenSpeedListedBuckets(
-        _ buckets: [TokenOutputSpeedSnapshot.Bucket]) -> [TokenOutputSpeedSnapshot.Bucket]
+        _ buckets: [TokenOutputSpeedSnapshot.Bucket],
+        limit: Int? = Self.tokenSpeedMaximumRows) -> [TokenOutputSpeedSnapshot.Bucket]
     {
         let total = buckets.reduce(0) { $0 + $1.outputTokens }
-        return Array(buckets.enumerated()
+        let listed = buckets.enumerated()
             .filter { index, bucket in
                 index == 0
                     || Double(bucket.outputTokens) >= Double(total) * Self.tokenSpeedMinimumOutputShare
                     || bucket.requestCount >= Self.tokenSpeedLastHourMinimumRequests
             }
             .map(\.element)
-            .prefix(Self.tokenSpeedMaximumRows))
+        return limit.map { Array(listed.prefix($0)) } ?? listed
+    }
+
+    /// A row on its 24h rate inside the last-hour block: the window is named in the row's own sentence, the
+    /// same way the cost submenu writes it.
+    private static func tokenSpeedDayRateRow(
+        bucket: TokenOutputSpeedSnapshot.Bucket,
+        trend: [Double]) -> TokenSpeedSummary.Row
+    {
+        var row = Self.tokenSpeedRow(
+            bucket: bucket,
+            dayBucket: nil,
+            trend: trend,
+            windowNote: L("token_speed_window_24h"),
+            slowdown: nil)
+        row.detail = Self.tokenSpeedDayWindowDetail(bucket)
+        return row
+    }
+
+    /// "24h · 88 次请求".
+    private static func tokenSpeedDayWindowDetail(_ bucket: TokenOutputSpeedSnapshot.Bucket) -> String {
+        [
+            L("token_speed_window_24h"),
+            L("token_speed_requests", codexBarLocalizedInteger(bucket.totalRequestCount)),
+        ].joined(separator: " · ")
     }
 
     /// `bucket` is the window the headline rate comes from; `dayBucket` is the 24h average it is compared
