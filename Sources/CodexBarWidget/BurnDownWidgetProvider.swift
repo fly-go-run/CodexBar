@@ -7,6 +7,7 @@ import WidgetKit
 enum BurnProviderChoice: String, AppEnum {
     case codex
     case claude
+    case antigravity
 
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Provider")
 
@@ -14,6 +15,7 @@ enum BurnProviderChoice: String, AppEnum {
         // Provider-specific by design: AppIntents requires literal catalog titles; snapshot data gates eligibility.
         .codex: DisplayRepresentation(title: "Codex"),
         .claude: DisplayRepresentation(title: "Claude"),
+        .antigravity: DisplayRepresentation(title: "Antigravity"),
     ]
 
     var provider: UsageProvider {

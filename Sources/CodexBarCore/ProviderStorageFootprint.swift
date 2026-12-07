@@ -120,6 +120,8 @@ public struct ProviderStorageRecommendation: Sendable, Equatable, Identifiable {
                 self.claudeRecommendation(for: component)
             case .codex:
                 self.codexRecommendation(for: component, roots: footprint.paths)
+            case .antigravity:
+                nil
             }
         }
 
@@ -315,6 +317,8 @@ public enum ProviderStoragePathCatalog {
                     .appendingPathComponent("Library/Application Support/CodexBar/ClaudeProbe", isDirectory: true)
                     .path,
             ]
+        case .antigravity:
+            [homePath(".gemini/antigravity")]
         }
 
         return Self.uniqueStandardizedPaths(candidates)

@@ -399,16 +399,16 @@ struct StatusMenuTests {
     }
 
     @Test
-    func `merged switcher includes overview tab when multiple providers enabled`() {
+    func `merged switcher omits overview tab and shows only enabled providers`() {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()
         settings.statusChecksEnabled = false
         settings.refreshFrequency = .manual
         settings.mergeIcons = true
         settings.selectedMenuProvider = .claude
-        settings.mergedMenuLastSelectedWasOverview = false
+        settings.mergedMenuLastSelectedWasOverview = true
 
-        enableTestProviders([.codex, .claude], settings: settings)
+        enableTestProviders([.codex, .claude, .antigravity], settings: settings)
 
         let fetcher = UsageFetcher()
         let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
@@ -422,97 +422,9 @@ struct StatusMenuTests {
         controller.menuWillOpen(menu)
 
         let buttons = self.switcherButtons(in: menu)
-        #expect(buttons.count == store.enabledProvidersForDisplay().count + 1)
-        #expect(buttons.contains(where: { $0.tag == 0 }))
-        #expect(buttons.first(where: { $0.state == .on })?.tag == 2)
-    }
-
-    @Test
-    func `merged switcher overview selection persists without overwriting provider selection`() {
-        self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .claude
-        settings.mergedMenuLastSelectedWasOverview = false
-
-        enableTestProviders([.codex, .claude], settings: settings)
-
-        let fetcher = UsageFetcher()
-        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
-        let controller = makeStatusItemControllerForTesting(
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            statusBar: self.makeStatusBarForTesting())
-
-        let menu = controller.makeMenu()
-        controller.menuWillOpen(menu)
-        let overviewButton = self.switcherButtons(in: menu).first(where: { $0.tag == 0 })
-        #expect(overviewButton != nil)
-        overviewButton?.performClick(nil)
-
-        #expect(settings.mergedMenuLastSelectedWasOverview == true)
-        #expect(settings.selectedMenuProvider == .claude)
-
-        controller.menuDidClose(menu)
-
-        let reopenedMenu = controller.makeMenu()
-        controller.menuWillOpen(reopenedMenu)
-        let reopenedSelectedTag = self.switcherButtons(in: reopenedMenu).first(where: { $0.state == .on })?.tag
-        #expect(reopenedSelectedTag == 0)
-        #expect(settings.selectedMenuProvider == .claude)
-    }
-
-    @Test
-    func `open menu rebuilds switcher when overview availability changes`() {
-        self.disableMenuCardsForTesting()
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.mergedMenuLastSelectedWasOverview = false
-
-        enableTestProviders([.codex, .claude], settings: settings)
-
-        let activeProviders: [UsageProvider] = [.codex, .claude]
-        _ = settings.setMergedOverviewProviderSelection(
-            provider: .codex,
-            isSelected: false,
-            activeProviders: activeProviders)
-        _ = settings.setMergedOverviewProviderSelection(
-            provider: .claude,
-            isSelected: false,
-            activeProviders: activeProviders)
-
-        let fetcher = UsageFetcher()
-        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
-        let controller = makeStatusItemControllerForTesting(
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            statusBar: self.makeStatusBarForTesting())
-
-        let menu = controller.makeMenu()
-        controller.menuWillOpen(menu)
-        controller.openMenus[ObjectIdentifier(menu)] = menu
-        controller.menuRefreshEnabledOverrideForTesting = true
-
-        let initialButtons = self.switcherButtons(in: menu)
-        #expect(initialButtons.count == activeProviders.count)
-
-        _ = settings.setMergedOverviewProviderSelection(
-            provider: .codex,
-            isSelected: true,
-            activeProviders: activeProviders)
-        controller.menuContentVersion &+= 1
-        controller.menuDidClose(menu)
-        controller.menuWillOpen(menu)
-
-        let updatedButtons = self.switcherButtons(in: menu)
-        #expect(updatedButtons.count == activeProviders.count + 1)
+        #expect(buttons.count == store.enabledProvidersForDisplay().count)
+        #expect(buttons.map(\.tag) == [0, 1, 2])
+        #expect(buttons.first(where: { $0.state == .on })?.tag == 1)
     }
 }
 
@@ -719,37 +631,4 @@ extension StatusMenuTests {
     }
 }
 
-extension StatusMenuTests {
-    @Test
-    func `overview rows keep menu item action in rendered mode`() throws {
-        StatusItemController.menuCardRenderingEnabled = true
-        StatusItemController.setMenuRefreshEnabledForTesting(false)
-        defer { self.disableMenuCardsForTesting() }
 
-        let settings = self.makeSettings()
-        settings.statusChecksEnabled = false
-        settings.refreshFrequency = .manual
-        settings.mergeIcons = true
-        settings.selectedMenuProvider = .codex
-        settings.mergedMenuLastSelectedWasOverview = true
-
-        enableTestProviders([.codex, .claude], settings: settings)
-
-        let fetcher = UsageFetcher()
-        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
-        let controller = makeStatusItemControllerForTesting(
-            store: store,
-            settings: settings,
-            account: fetcher.loadAccountInfo(),
-            statusBar: self.makeStatusBarForTesting())
-
-        let menu = controller.makeMenu()
-        controller.menuWillOpen(menu)
-
-        let claudeRow = try #require(menu.items.first {
-            ($0.representedObject as? String) == "overviewRow-claude"
-        })
-        #expect(claudeRow.action != nil)
-        #expect(claudeRow.target is StatusItemController)
-    }
-}

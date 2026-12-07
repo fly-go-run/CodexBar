@@ -22,7 +22,7 @@ struct ShareStatsTests {
             }
         }
 
-        #expect(fingerprint == 7_124_108_707_576_881_016)
+        #expect(fingerprint == 2_748_731_742_990_298_742)
     }
 
     @Test

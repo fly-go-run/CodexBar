@@ -1237,7 +1237,7 @@
 "Claude credentials" = "Claude 凭证";
 "Store Claude sessionKey cookies, OAuth tokens, or Anthropic Admin API keys." = "存储 Claude sessionKey cookies、OAuth token 或 Anthropic Admin API 密钥。";
 "Paste sessionKey, OAuth token, or sk-ant-admin…" = "粘贴 sessionKey、OAuth token 或 sk-ant-admin...";
-"Tokens" = "token";
+"Tokens" = "Token";
 "Base" = "基础";
 
 // Additional localized settings, provider controls, sharing, and widgets.
@@ -1432,3 +1432,9 @@
 
 "Offline · %@" = "离线 · %@";
 "Offline · data may be outdated" = "离线 · 数据可能已过期";
+
+"antigravity_cost_estimate_hint" = "本地用量 × 公开 API 价格 · 并非 Antigravity 账单或额度";
+"antigravity_no_priced_token_history" = "没有可计价的 Antigravity 令牌历史记录。";
+"Gemini Models" = "Gemini 模型";
+"Claude and GPT" = "Claude 和 GPT";
+"Cache hit" = "缓存命中";

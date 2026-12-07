@@ -167,11 +167,19 @@ extension UsageMenuCardView.Model {
                 complete: currentWeek?.tokensAreComplete == true))
     }
 
+    /// "近 30 天 98%" beside the cache metric's heading, from the cost history's daily counts; the rows already
+    /// carry the last hour and 24h.
+    static func cacheHitPeriodLabel(_ snapshot: CostUsageTokenSnapshot) -> String? {
+        CostUsageTokenSnapshot.cacheHitRate(snapshot.daily).map {
+            "\(L("Last 30 days")) \(TokenSpeedMetric.percentText($0))%"
+        }
+    }
+
     private static func costHistoryDetailLines(
         input: Input,
         snapshot: CostUsageTokenSnapshot,
-        requestHistoryTitle: String,
-        displayCurrencyCode: String) -> [String]
+        displayCurrencyCode: String,
+        includeCoverageHint: Bool) -> [String]
     {
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
@@ -184,16 +192,12 @@ extension UsageMenuCardView.Model {
                     sourceCurrencyCode: snapshot.currencyCode)
             })
         }
-        if let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
+        if includeCoverageHint, let coverage = Self.tokenHistoryCoverageHint(snapshot) { details.append(coverage) }
         if unpricedCount > 0 { details.append("\(L("Partial estimate")) · \(L("Unpriced")) \(unpricedCount)") }
         if let note = UsageFormatter.incompleteUsageNote(incompleteCount) { details.append(note) }
-        // The top model is visible in the chart's per-day breakdown and the estimate hint moved to the
-        // chart's hover help, so the card keeps only lines that change what the numbers mean.
-        let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
-        if tokenCost.showsRequestHistory, let requestCount = snapshot.last30DaysRequests {
-            details
-                .append("\(requestHistoryTitle): \(UsageFormatter.tokenCountString(requestCount)) \(L("requests"))")
-        }
+        // The top model is visible in the chart's per-day breakdown, request counts live in the KPI /
+        // strip hover help, and the estimate hint moved to the chart's hover help, so the card keeps
+        // only lines that change what the numbers mean.
         return details
     }
 
@@ -232,12 +236,11 @@ extension UsageMenuCardView.Model {
         let legacyMonth = explicitLabel == nil && historyDays == 30
         let tokenCost = ProviderDescriptorRegistry.descriptor(for: input.provider).tokenCost
         let historyTitle = tokenCost.historyTitleStyle == .compact
-            ? (legacyMonth ? "30d" : period)
+            ? (legacyMonth ? L("30d") : period)
             :
             (explicitLabel ??
                 (legacyMonth ? L("30d cost") : historyDays == 1 ? L("Today") : "\(period) \(L("Cost"))"))
         let tokenHistoryTitle = legacyMonth ? L("30d tokens") : String(format: L("%@ tokens"), period)
-        let requestHistoryTitle = legacyMonth ? L("30d requests") : String(format: L("%@ requests"), period)
         let accessibilityCostLabel = legacyMonth ? L("30d cost") : L("%@ cost", period)
         let points = Self.inlineCostHistoryPoints(
             days: Self.inlineCostHistoryDays(
@@ -262,11 +265,6 @@ extension UsageMenuCardView.Model {
             convertedString: convertedString)
         let weekCostTitle = L("Current window")
         let weekTokenTitle = L("%@ tokens", L("Current window"))
-        var details = Self.costHistoryDetailLines(
-            input: input,
-            snapshot: snapshot,
-            requestHistoryTitle: requestHistoryTitle,
-            displayCurrencyCode: displayCurrencyCode)
         let providerName = ProviderDefaults.metadata[input.provider]?.displayName ?? input.provider.rawValue
         let accessibilityLabel = L(
             "%@: %@",
@@ -319,7 +317,23 @@ extension UsageMenuCardView.Model {
                 kpis.append(tokenHistoryKPI)
                 kpis.append(contentsOf: trailingKPIs)
             }
+            if input.provider == .antigravity {
+                costStrip = Self.antigravityCostStrip(
+                    todayKPI: todayKPI,
+                    historyCostKPI: historyCostKPI,
+                    tokenHistoryKPI: tokenHistoryKPI,
+                    period: period,
+                    historyDays: historyDays,
+                    snapshot: snapshot)
+            }
         }
+        let details = Self.costHistoryDetailLines(
+            input: input,
+            snapshot: snapshot,
+            displayCurrencyCode: displayCurrencyCode,
+            includeCoverageHint: costStrip == nil)
+        let helpLines = Self.tokenUsageHintLines(provider: input.provider)
+            + (costStrip != nil ? [Self.tokenHistoryCoverageHint(snapshot)].compactMap(\.self) : [])
         var model = InlineUsageDashboardModel(
             accessibilityLabel: accessibilityLabel,
             valueStyle: Self.costValueStyle(currencyCode: displayCurrencyCode),
@@ -329,8 +343,9 @@ extension UsageMenuCardView.Model {
         model.quotaWindows = quota.rows
         model.chartCaption = chartCaption
         model.costStrip = costStrip
-        model.chartHelp = Self.tokenUsageHintLines(provider: input.provider).joined(separator: "\n")
+        model.chartHelp = helpLines.joined(separator: "\n")
         model.tokenSpeed = Self.tokenSpeedSummary(input.tokenOutputSpeed)
+        model.tokenSpeed?.cacheHitPeriodLabel = Self.cacheHitPeriodLabel(snapshot)
         model.currencyCode = displayCurrencyCode
         model.chartTitle = L("Daily spend · %@", period)
         return model
@@ -455,6 +470,53 @@ extension UsageMenuCardView.Model {
             kpis: kpis,
             points: points,
             detailLines: details)
+    }
+
+    private static func antigravityCostStrip(
+        todayKPI: InlineUsageDashboardModel.KPI,
+        historyCostKPI: InlineUsageDashboardModel.KPI,
+        tokenHistoryKPI: InlineUsageDashboardModel.KPI,
+        period: String,
+        historyDays: Int,
+        snapshot: CostUsageTokenSnapshot) -> [InlineUsageDashboardModel.KPI]
+    {
+        var today = todayKPI
+        if let sessionTokens = snapshot.sessionTokens {
+            today.detail = L("menu_tokens_short", UsageFormatter.tokenCountString(sessionTokens))
+        }
+        var items = [today]
+        let tokensText = snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString)
+        let requestsText = snapshot.last30DaysRequests.map(UsageFormatter.tokenCountString)
+        let periodDetail: String? = switch (tokensText, requestsText) {
+        case let (tokens?, requests?):
+            String(format: L("%@ tokens · %@ requests"), tokens, requests)
+        case let (tokens?, nil):
+            L("menu_tokens_short", tokens)
+        case let (nil, requests?):
+            L("token_speed_requests", requests)
+        case (nil, nil):
+            nil
+        }
+        if historyDays != 1 || snapshot.historyLabel != nil {
+            items.append(.init(
+                title: period,
+                value: historyCostKPI.value,
+                emphasis: false,
+                detail: periodDetail))
+        }
+        if snapshot.last30DaysTokens != nil {
+            items.append(.init(
+                title: L("Tokens"),
+                value: tokenHistoryKPI.value,
+                emphasis: false,
+                detail: requestsText.map { L("token_speed_requests", $0) }))
+        } else if let requestsText {
+            items.append(.init(
+                title: L("Requests"),
+                value: requestsText,
+                emphasis: false))
+        }
+        return items
     }
 
     private static func costHistoryTrailingKPIs(
@@ -627,6 +689,7 @@ struct InlineUsageDashboardContent: View {
             }
             if let costStrip = self.model.costStrip {
                 self.costStripRow(costStrip)
+                    .padding(.top, self.followsQuotaRows && self.model.tokenSpeed == nil ? 8 : 0)
             } else {
                 self.kpis
                 if self.showsChart, !self.model.points.isEmpty {

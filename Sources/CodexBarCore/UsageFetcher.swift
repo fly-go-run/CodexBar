@@ -557,7 +557,7 @@ public enum UsageLimitsAvailability: Equatable, Sendable {
         account: AccountInfo? = nil,
         lastErrorDescription: String? = nil) -> Self
     {
-        // Provider-specific by design: Claude error text and Codex identity signal
+        // Provider-specific by design: Claude error text and Codex/Antigravity identities signal
         // whether a successful payload actually contains subscription limits.
         if provider == .claude {
             if let snapshot {
@@ -569,7 +569,7 @@ public enum UsageLimitsAvailability: Equatable, Sendable {
                 : .available
         }
 
-        guard provider == .codex else { return .available }
+        guard provider == .codex || provider == .antigravity else { return .available }
 
         if let snapshot {
             guard snapshot.identity(for: provider.instanceID) != nil else { return .available }

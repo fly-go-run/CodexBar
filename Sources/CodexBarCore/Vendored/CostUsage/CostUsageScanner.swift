@@ -2163,6 +2163,9 @@ enum CostUsageScanner {
                 now: now,
                 options: options,
                 checkCancellation: checkCancellation)
+        case .antigravity:
+            // Antigravity usage comes from its own local store via `AntigravityLocalReader`.
+            return CostUsageDailyReport(data: [], summary: nil)
         }
     }
 

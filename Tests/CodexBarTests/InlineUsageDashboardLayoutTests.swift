@@ -1,4 +1,5 @@
 import AppKit
+import CodexBarCore
 import SwiftUI
 import Testing
 @testable import CodexBar
@@ -50,6 +51,51 @@ struct InlineUsageDashboardLayoutTests {
             let directory = URL(fileURLWithPath: path, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try data.write(to: directory.appendingPathComponent("statistics.png"))
+        }
+    }
+
+    @Test
+    func `render speed card metrics proof when requested`() throws {
+        guard let path = ProcessInfo.processInfo.environment["CODEXBAR_MENU_CARD_PROOF_DIR"] else { return }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var samples: [TokenOutputSpeedSample] = []
+        var requests: [TokenOutputSpeedRequest] = []
+        for (model, rate) in [("claude-opus-5-5", 105.0), ("claude-sonnet-5-5", 160.0)] {
+            for index in 0..<36 {
+                let end = now.addingTimeInterval(-Double(index) * 200 - 30)
+                let tokens = Int(rate * 10 * (1 + sin(Double(index)) * 0.08))
+                samples.append(.init(model: model, outputTokens: tokens, startedAt: end - 10, completedAt: end))
+                let hit = index == 9 ? 600 : 970 + index % 3 * 10
+                requests.append(.init(
+                    model: model,
+                    completedAt: end,
+                    firstTokenSeconds: 1 + Double(index % 5) * 0.15 + (index == 14 ? 1.5 : 0),
+                    promptTokens: 1000,
+                    cacheReadTokens: hit))
+            }
+        }
+        let snapshot = TokenOutputSpeedSnapshot(samples: samples, requests: requests, now: now)
+        for language in ["zh-Hans", "en"] {
+            try CodexBarLocalizationOverride.$appLanguage.withValue(language) {
+                var summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
+                summary.cacheHitPeriodLabel = "\(L("Last 30 days")) 98%"
+                let content = VStack(alignment: .leading, spacing: 18) {
+                    ForEach(TokenSpeedMetric.allCases, id: \.self) { metric in
+                        InlineTokenSpeedRow(summary: summary, pinnedMetric: metric)
+                    }
+                }
+                .padding(14)
+                .frame(width: 310)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, .light)
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = 2
+                let image = try #require(renderer.cgImage)
+                let data = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+                let directory = URL(fileURLWithPath: path, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try data.write(to: directory.appendingPathComponent("speed-metrics-\(language).png"))
+                }
         }
     }
 

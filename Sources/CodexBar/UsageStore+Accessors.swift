@@ -109,6 +109,8 @@ extension UsageStore {
                         self.settings.claudeCookieSource == .auto
                             && self.browserDetection.safariCookieStoreNeedsFullDiskAccess()
                     }).map { ($0, self.snapshots[provider.instanceID]?.updatedAt) }
+            case .antigravity:
+                return (raw, nil)
             }
         }
         if let diagnostic = self.diagnostics[provider.instanceID] {

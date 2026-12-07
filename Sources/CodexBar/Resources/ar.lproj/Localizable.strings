@@ -1459,3 +1459,9 @@
 
 "Offline · %@" = "غير متصل · %@";
 "Offline · data may be outdated" = "غير متصل · قد تكون البيانات قديمة";
+
+"antigravity_cost_estimate_hint" = "الاستخدام المحلي × أسعار واجهة البرمجة العامة · ليست رسوم أو أرصدة Antigravity";
+"antigravity_no_priced_token_history" = "لا يتوفر سجل رموز Antigravity مُسعّر.";
+"Gemini Models" = "نماذج Gemini";
+"Claude and GPT" = "Claude وGPT";
+"Cache hit" = "إصابات ذاكرة التخزين المؤقت";

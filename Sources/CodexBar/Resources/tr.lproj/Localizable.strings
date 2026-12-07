@@ -1460,3 +1460,9 @@
 
 "Offline · %@" = "Çevrimdışı · %@";
 "Offline · data may be outdated" = "Çevrimdışı · veriler güncel olmayabilir";
+
+"antigravity_cost_estimate_hint" = "Yerel kullanım × herkese açık API fiyatları · Antigravity ücretleri veya kredileri değildir";
+"antigravity_no_priced_token_history" = "Fiyatlandırılmış Antigravity token geçmişi yok.";
+"Gemini Models" = "Gemini Modelleri";
+"Claude and GPT" = "Claude ve GPT";
+"Cache hit" = "Önbellek isabeti";

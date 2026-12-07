@@ -248,6 +248,23 @@ struct SettingsStoreTests {
     }
 
     @Test
+    func `menu bar always loads in icon and percent mode`() throws {
+        let suite = "SettingsStoreTests-icon-and-percent-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let configStore = testConfigStore(suiteName: suite)
+
+        let fresh = SettingsStore(userDefaults: defaults, configStore: configStore)
+        #expect(fresh.menuBarShowsBrandIconWithPercent == true)
+        #expect(fresh.menuBarIconStyle == .iconAndPercent)
+
+        defaults.set(false, forKey: "menuBarShowsBrandIconWithPercent")
+        let reloaded = SettingsStore(userDefaults: defaults, configStore: configStore)
+        #expect(reloaded.menuBarShowsBrandIconWithPercent == true)
+        #expect(reloaded.menuBarIconStyle == .iconAndPercent)
+    }
+
+    @Test
     func `inactive display contrast setting defaults off and persists`() throws {
         let suite = "SettingsStoreTests-inactive-display-contrast-\(UUID().uuidString)"
         let defaultsA = try #require(UserDefaults(suiteName: suite))

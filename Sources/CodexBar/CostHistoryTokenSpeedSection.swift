@@ -15,7 +15,7 @@ struct CostHistoryTokenSpeedSection: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                Text(self.summary.windowSummary)
+                Text(self.summary.windowLabel)
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
@@ -41,15 +41,25 @@ struct CostHistoryTokenSpeedSection: View {
                     .padding(.top, index == 0 ? 0 : 6)
                     .help(row.help ?? "")
                     GridRow {
-                        Text(row.detail ?? " ")
-                            .font(.caption2)
-                            .foregroundStyle(row.detailIsWarning
-                                ? Color(nsColor: .systemOrange)
-                                : Color(nsColor: .tertiaryLabelColor))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .gridCellColumns(3)
-                            .help(row.help ?? "")
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(row.detail ?? " ")
+                                .foregroundStyle(row.detailIsWarning
+                                    ? Color(nsColor: .systemOrange)
+                                    : Color(nsColor: .tertiaryLabelColor))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 0)
+                            if let firstToken = row.firstTokenText {
+                                Text(firstToken)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            }
+                        }
+                        .font(.caption2)
+                        .gridCellColumns(3)
+                        .help(row.help ?? "")
                     }
                 }
             }

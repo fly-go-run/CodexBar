@@ -71,6 +71,8 @@ struct TokenOutputSpeedTests {
             parser.consume(line: Data(line), truncated: false)
         }
         #expect(parser.allRequests.count == 3)
+        // Only the first response both answers the prompt line and dates its first token.
+        #expect(parser.allRequests.map(\.firstTokenSeconds) == [1.5, nil, nil])
         #expect(try parser.allRequests.map(\.completedAt) == [
             Self.date("2026-10-10T11:37:05.000Z"),
             Self.date("2026-10-10T11:38:02.000Z"),
@@ -138,6 +140,184 @@ struct TokenOutputSpeedTests {
         }
         #expect(parser.allRequests.count == 3)
         #expect(parser.allRequests.allSatisfy { $0.model == "gpt-5" })
+        // From the input that sent each request to its first output item; unknown when it opens with a tool call.
+        #expect(parser.allRequests.map { $0.firstTokenSeconds.map { ($0 * 1000).rounded() } } == [1500, 1000, nil])
+    }
+
+    @Test
+    func `claude first token waits run from the prompt or tool result through attachment lines`() throws {
+        let data = try Self.jsonl([
+            ["type": "user", "uuid": "u1", "timestamp": "2026-10-10T11:37:00.000Z"],
+            // Hook output and file snapshots land between the prompt and the response it sent.
+            ["type": "attachment", "uuid": "a1", "parentUuid": "u1", "timestamp": "2026-10-10T11:37:00.400Z"],
+            ["type": "attachment", "uuid": "a2", "parentUuid": "a1", "timestamp": "2026-10-10T11:37:00.900Z"],
+            [
+                "type": "assistant", "uuid": "m1", "parentUuid": "a2", "timestamp": "2026-10-10T11:37:04.000Z",
+                "thinkingDurationMs": 2000,
+                "message": ["id": "msg_1", "model": "claude-opus-4-1", "usage": ["output_tokens": 300]],
+            ],
+            // A tool result sends the next request.
+            [
+                "type": "user", "uuid": "u2", "parentUuid": "m1", "timestamp": "2026-10-10T11:37:10.000Z",
+                "message": ["content": "line \"one\"\nline two"],
+            ],
+            [
+                "type": "assistant", "uuid": "m2", "parentUuid": "u2", "timestamp": "2026-10-10T11:37:13.500Z",
+                "thinkingDurationMs": 2500,
+                "message": ["id": "msg_2", "model": "claude-opus-4-1", "usage": ["output_tokens": 200]],
+            ],
+            // A system line (API error, retry) is not the send time: the wait stays unknown.
+            ["type": "user", "uuid": "u3", "parentUuid": "m2", "timestamp": "2026-10-10T11:38:00.000Z"],
+            ["type": "system", "uuid": "s1", "parentUuid": "u3", "timestamp": "2026-10-10T11:38:01.000Z"],
+            [
+                "type": "assistant", "uuid": "m3", "parentUuid": "s1", "timestamp": "2026-10-10T11:38:09.000Z",
+                "thinkingDurationMs": 1000,
+                "message": ["id": "msg_3", "model": "claude-opus-4-1", "usage": ["output_tokens": 100]],
+            ],
+        ])
+
+        var parser = ClaudeSessionParser()
+        for line in data.split(separator: 0x0A) {
+            parser.consume(line: Data(line), truncated: false)
+        }
+        #expect(parser.allRequests.map { $0.firstTokenSeconds.map { ($0 * 1000).rounded() } } == [2000, 1000, nil])
+        #expect(parser.samples.count == 3)
+    }
+
+    @Test
+    func `speed rows show the median first token wait of their own window`() throws {
+        let now = try Self.date("2026-10-10T12:00:00.000Z")
+        let opus = "claude-opus-4-1-20250805"
+        let timed = [5.0, 10, 15, 300].map { Self.speedSample(opus, 900, minutesAgo: $0, now: now) }
+        let waits: [TimeInterval?] = [1, 3, 2, 9]
+        let requests = zip(timed, waits).map {
+            TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt, firstTokenSeconds: $1)
+        } + [
+            // A stalled wait says nothing about latency; an untimed request still dates its first token.
+            TokenOutputSpeedRequest(model: opus, completedAt: now.addingTimeInterval(-60), firstTokenSeconds: 900),
+            TokenOutputSpeedRequest(model: opus, completedAt: now.addingTimeInterval(-120), firstTokenSeconds: 4),
+        ]
+        let snapshot = TokenOutputSpeedSnapshot(samples: timed, requests: requests, now: now)
+
+        #expect(snapshot.lastHourModels.first?.medianFirstTokenSeconds == 2.5)
+        #expect(snapshot.lastHourModels.first?.firstTokenRequestCount == 4)
+        #expect(snapshot.models.first?.medianFirstTokenSeconds == 3)
+        #expect(snapshot.lastHour?.medianFirstTokenSeconds == 2.5)
+
+        let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
+        let row = try #require(summary.rows.first)
+        let text = UsageMenuCardView.Model.tokenSpeedFirstTokenText(2.5)
+        #expect(row.firstTokenText == text)
+        #expect(row.help?.contains(text) == true)
+        // The wait takes a line under the rate even when the row has no sentence.
+        #expect(row.detail == nil)
+        #expect(summary.detailLayout == "1")
+
+        let untimed = TokenOutputSpeedSnapshot(samples: timed, now: now)
+        #expect(UsageMenuCardView.Model.tokenSpeedSummary(untimed)?.rows.first?.firstTokenText == nil)
+        #expect(UsageMenuCardView.Model.tokenSpeedSummary(untimed)?.detailLayout == "0")
+    }
+
+    @Test
+    func `parsers read each request's prompt and cache reads in their log's own shape`() throws {
+        // Claude reports uncached input beside cache reads and writes.
+        let claude = try Self.jsonl([
+            [
+                "type": "assistant", "uuid": "m1", "timestamp": "2026-10-10T11:37:03.000Z",
+                "message": [
+                    "id": "msg_1", "model": "claude-opus-4-1",
+                    "usage": [
+                        "input_tokens": 10, "cache_read_input_tokens": 900, "cache_creation_input_tokens": 90,
+                        "output_tokens": 40,
+                    ],
+                ],
+            ],
+            [
+                "type": "assistant", "uuid": "m2", "timestamp": "2026-10-10T11:38:03.000Z",
+                "message": ["id": "msg_2", "model": "claude-opus-4-1", "usage": ["output_tokens": 40]],
+            ],
+        ])
+        var claudeParser = ClaudeSessionParser()
+        for line in claude.split(separator: 0x0A) {
+            claudeParser.consume(line: Data(line), truncated: false)
+        }
+        #expect(claudeParser.allRequests.map(\.promptTokens) == [1000, nil])
+        #expect(claudeParser.allRequests.map(\.cacheReadTokens) == [900, nil])
+
+        // Codex counts cached input inside input.
+        let codex = try Self.jsonl([
+            ["timestamp": "2026-10-08T14:30:19.000Z", "type": "turn_context", "payload": ["model": "gpt-5"]],
+            [
+                "timestamp": "2026-10-08T14:30:19.500Z", "type": "response_item",
+                "payload": ["type": "message", "role": "user"],
+            ],
+            [
+                "timestamp": "2026-10-08T14:30:22.000Z", "type": "response_item",
+                "payload": ["type": "message", "role": "assistant"],
+            ],
+            [
+                "timestamp": "2026-10-08T14:30:22.100Z", "type": "event_msg",
+                "payload": [
+                    "type": "token_count",
+                    "info": ["last_token_usage": [
+                        "input_tokens": 1000, "cached_input_tokens": 800, "output_tokens": 50,
+                    ]],
+                ],
+            ],
+        ])
+        var codexParser = CodexSessionParser()
+        for line in codex.split(separator: 0x0A) {
+            codexParser.consume(line: Data(line), truncated: false)
+        }
+        #expect(codexParser.allRequests.map(\.promptTokens) == [1000])
+        #expect(codexParser.allRequests.map(\.cacheReadTokens) == [800])
+    }
+
+    @Test
+    func `snapshot tracks first token waits and cache hits per model and period`() throws {
+        let now = try Self.date("2026-10-10T12:00:00.000Z")
+        let opus = "claude-opus-4-1-20250805"
+        let timed = [5.0, 8, 25, 300].map { Self.speedSample(opus, 900, minutesAgo: $0, now: now) }
+        func request(minutesAgo: Double, wait: Double?, read: Int?, prompt: Int?) -> TokenOutputSpeedRequest {
+            TokenOutputSpeedRequest(
+                model: opus,
+                completedAt: now.addingTimeInterval(-minutesAgo * 60),
+                firstTokenSeconds: wait,
+                promptTokens: prompt,
+                cacheReadTokens: read)
+        }
+        let requests = [
+            request(minutesAgo: 5, wait: 1, read: 900, prompt: 1000),
+            request(minutesAgo: 8, wait: 3, read: 100, prompt: 1000),
+            request(minutesAgo: 25, wait: 4, read: 0, prompt: 1000),
+            // Counts that cannot be right (more reads than prompt) are left out.
+            request(minutesAgo: 26, wait: nil, read: 50, prompt: 10),
+            request(minutesAgo: 300, wait: 2, read: 1000, prompt: 1000),
+        ]
+        let snapshot = TokenOutputSpeedSnapshot(samples: timed, requests: requests, now: now)
+
+        // Oldest period first: 300, 25 and 5–8 minutes ago.
+        #expect(snapshot.recentFirstTokens[opus] == [2, 4, 2])
+        #expect(snapshot.recentCacheHitRates[opus] == [1, 0, 0.5])
+        #expect(snapshot.lastHourModels.first?.cacheHitRate == 1000.0 / 3000)
+        #expect(snapshot.models.first?.cacheHitRate == 0.5)
+
+        let row = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot)?.rows.first)
+        #expect(row.firstTokenSeconds == 3)
+        #expect(row.firstTokenBaseline == 2.5)
+        #expect(row.cacheHitTrend == [1, 0, 0.5])
+        #expect(row.cacheHitBaseline == 0.5)
+        #expect(TokenSpeedMetric.cacheHit.valueText(row) == "33")
+        #expect(TokenSpeedMetric.cacheHit.trend(row) == [100, 0, 50])
+        #expect(TokenSpeedMetric.cacheHit.subline(row).trailing == "\(L("token_speed_window_24h")) 50%")
+        #expect(TokenSpeedMetric.firstToken.valueText(row) == "3.0")
+    }
+
+    @Test
+    func `cache hit percentages round down so a partial miss never reads as perfect`() {
+        #expect(TokenSpeedMetric.percentText(0.999) == "99")
+        #expect(TokenSpeedMetric.percentText(1) == "100")
+        #expect(TokenSpeedMetric.percentText(1.2) == "100")
     }
 
     @Test
@@ -239,8 +419,7 @@ struct TokenOutputSpeedTests {
             Row(model: "Sonnet 4.5", value: "60 tok/s", windowNote: nil, slowdownPercent: nil),
             Row(model: "Opus 4.1", value: "50 tok/s", windowNote: window24h, slowdownPercent: nil),
         ])
-        #expect(switchedSummary.rows.last?.detail
-            == "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(1)))")
+        #expect(switchedSummary.rows.last?.detail == window24h)
 
         // A slowdown compares the model with its own 24h average; a model under 10% of the output is left out.
         let slow = TokenOutputSpeedSnapshot(
@@ -257,6 +436,8 @@ struct TokenOutputSpeedTests {
             Row(model: "Opus 4.1", value: "30 tok/s", windowNote: nil, slowdownPercent: 61),
         ])
         #expect(slowSummary.lines == ["\(L("token_speed_title_last_hour")) · Opus 4.1 30 tok/s ↓61%"])
+        #expect(slowSummary.rows.first?.detail == L("token_speed_vs_day_slower", "61"))
+        #expect(slowSummary.rows.first?.detailIsWarning == true)
 
         // No model has enough requests this hour: the block lists the 24h models and their 24h rates.
         let quiet = TokenOutputSpeedSnapshot(
@@ -319,16 +500,15 @@ struct TokenOutputSpeedTests {
         let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
         let window24h = L("token_speed_window_24h")
         #expect(summary.title == L("token_speed_title_last_hour"))
-        #expect(summary.requestCount == 10)
         #expect(summary.rows.map(\.headline) == [
             Row(model: "Opus 4.1", value: "90 tok/s", windowNote: nil, slowdownPercent: nil),
             Row(model: "Sonnet 4.5", value: "60 tok/s", windowNote: window24h, slowdownPercent: nil),
             Row(model: "Haiku 4.5", value: "40 tok/s", windowNote: window24h, slowdownPercent: nil),
         ])
         #expect(summary.rows.map(\.detail) == [
-            L("token_speed_vs_day_same"),
-            "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(6)))",
-            "\(window24h) · \(L("token_speed_requests", codexBarLocalizedInteger(4)))",
+            nil,
+            window24h,
+            window24h,
         ])
     }
 
@@ -377,16 +557,11 @@ struct TokenOutputSpeedTests {
         #expect(summary.rows.map(\.value) == ["30 tok/s", "90 tok/s", "80 tok/s"])
         #expect(summary.rows.map(\.slowdownPercent) == [61, nil, nil])
         #expect(summary.rows.map(\.detail) == [
-            [
-                L("token_speed_window_last_hour"),
-                L("token_speed_vs_day_slower", "61"),
-                L("token_speed_requests", codexBarLocalizedInteger(3)),
-            ].joined(separator: " · "),
-            "\(L("token_speed_window_24h")) · \(L("token_speed_requests", codexBarLocalizedInteger(2)))",
-            "\(L("token_speed_window_24h")) · \(L("token_speed_requests", codexBarLocalizedInteger(1)))",
+            "\(L("token_speed_window_last_hour")) · \(L("token_speed_vs_day_slower", "61"))",
+            L("token_speed_window_24h"),
+            L("token_speed_window_24h"),
         ])
         #expect(summary.rows.first?.detailIsWarning == true)
-        #expect(summary.requestCount == 7)
         #expect(Model.tokenSpeedAllModelsSummary(nil) == nil)
     }
 
@@ -439,16 +614,15 @@ struct TokenOutputSpeedTests {
         let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
 
         #expect(summary.heading == L("token_speed_heading"))
-        #expect(summary.requestCount == 4)
-        #expect(summary.windowSummary
-            == "\(L("token_speed_window_last_hour")) · \(L("token_speed_requests", codexBarLocalizedInteger(4)))")
+        #expect(summary.windowLabel == L("token_speed_window_last_hour"))
 
         // 90 tok/s now against 75 over 24h.
         let lead = try #require(summary.rows.first)
         #expect(lead.rateText == "90")
         #expect(lead.baseline == 75)
         #expect(lead.trend == [30, 90, 90])
-        #expect(lead.detail == L("token_speed_vs_day_faster", "20"))
+        // Faster than usual needs no sentence.
+        #expect(lead.detail == nil)
         #expect(!lead.detailIsWarning)
         #expect(lead.help?.contains(L("token_speed_help_day", "75")) == true)
 
@@ -456,8 +630,7 @@ struct TokenOutputSpeedTests {
         let fallback = try #require(summary.rows.last)
         #expect(fallback.windowNote == L("token_speed_window_24h"))
         #expect(fallback.baseline == 60)
-        #expect(fallback.detail
-            == "\(L("token_speed_window_24h")) · \(L("token_speed_requests", codexBarLocalizedInteger(1)))")
+        #expect(fallback.detail == L("token_speed_window_24h"))
         #expect(!fallback.detailIsWarning)
     }
 
@@ -481,15 +654,8 @@ struct TokenOutputSpeedTests {
         #expect(snapshot.lastHourModels.map(\.totalRequestCount) == [5])
 
         let summary = try #require(UsageMenuCardView.Model.tokenSpeedSummary(snapshot))
-        #expect(summary.requestCount == 5)
-        #expect(summary.windowSummary
-            == "\(L("token_speed_window_last_hour")) · \(L("token_speed_requests", codexBarLocalizedInteger(5)))")
         let help = try #require(summary.rows.first?.help)
         #expect(help.contains(L("token_speed_help_timed", codexBarLocalizedInteger(3))))
-
-        let all = try #require(UsageMenuCardView.Model.tokenSpeedAllModelsSummary(snapshot))
-        #expect(all.requestCount == 6)
-        #expect(all.rows.first?.detail?.hasSuffix(L("token_speed_requests", codexBarLocalizedInteger(5))) == true)
     }
 
     @Test

@@ -1458,3 +1458,9 @@
 
 "Offline · %@" = "Ngoại tuyến · %@";
 "Offline · data may be outdated" = "Ngoại tuyến · dữ liệu có thể đã cũ";
+
+"antigravity_cost_estimate_hint" = "Mức dùng cục bộ × giá API công khai · không phải phí hay tín dụng Antigravity";
+"antigravity_no_priced_token_history" = "Không có lịch sử token Antigravity được định giá.";
+"Gemini Models" = "Model Gemini";
+"Claude and GPT" = "Claude và GPT";
+"Cache hit" = "Trúng bộ nhớ đệm";

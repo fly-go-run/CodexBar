@@ -4,13 +4,16 @@ import Foundation
 struct TokenSpeedLineFields {
     var type: String?
     var timestamp: String?
+    /// Claude Code's line identity and the line it follows, which link a response to the prompt that sent it.
+    var uuid: String?
+    var parentUUID: String?
     var hasPayloadObject = false
     var payloadType: String?
     var payloadRole: String?
     var payloadModel: String?
 }
 
-/// Single-pass, allocation-free reader for the top-level `type` / `timestamp` strings and the
+/// Single-pass, allocation-free reader for the top-level `type` / `timestamp` / `uuid` / `parentUuid` strings and the
 /// `payload.type` / `payload.role` / `payload.model` strings of one JSON object line. Session logs hold
 /// huge tool outputs and base64 images that the speed parsers never look at, so skipping the generic
 /// JSON decode for them is most of the scan cost.
@@ -26,13 +29,15 @@ enum TokenSpeedLineExtractor {
 
     private struct Reader {
         enum TopKey {
-            case type, timestamp, payload, other
+            case type, timestamp, payload, uuid, parentUUID, other
 
             var bit: UInt8 {
                 switch self {
                 case .type: 0
                 case .timestamp: 2
                 case .payload: 3
+                case .uuid: 4
+                case .parentUUID: 5
                 case .other: 7
                 }
             }
@@ -171,6 +176,8 @@ enum TokenSpeedLineExtractor {
             switch self.topKey {
             case .type: self.fields.type = value
             case .timestamp: self.fields.timestamp = value
+            case .uuid: self.fields.uuid = value
+            case .parentUUID: self.fields.parentUUID = value
             case .payload, .other: break
             }
             return true
@@ -210,6 +217,8 @@ enum TokenSpeedLineExtractor {
             if self.matches(range, "type") { return .type }
             if self.matches(range, "timestamp") { return .timestamp }
             if self.matches(range, "payload") { return .payload }
+            if self.matches(range, "uuid") { return .uuid }
+            if self.matches(range, "parentUuid") { return .parentUUID }
             return .other
         }
 
@@ -233,6 +242,10 @@ enum TokenSpeedLineExtractor {
 /// a response without that first-token time is counted as a request but not timed rather than timed from
 /// its prompt.
 ///
+/// The same first token dates the wait before it: a response's `parentUuid` names the prompt or tool result
+/// that sent it, possibly through attachment lines (hook output, file snapshots) written in between, and that
+/// line's timestamp is when the request went out.
+///
 /// The parser is incremental: it keeps the requests seen so far, so feeding it only the bytes appended
 /// to a log gives the same result as parsing the whole file again.
 struct ClaudeSessionParser: Sendable {
@@ -241,12 +254,18 @@ struct ClaudeSessionParser: Sendable {
         /// Nil when the response did not open with a thinking block: it still counts as a request, but its
         /// first token is unknown, so it is never timed.
         let startedAt: Date?
+        /// Wait from the prompt line to the first token; nil when either end is unknown.
+        let firstTokenSeconds: TimeInterval?
         var completedAt: Date
         var outputTokens: Int
+        var cache: ClaudePromptCache?
     }
 
     private var requests: [String: Request] = [:]
     private var order: [String] = []
+    /// Send time of each prompt or tool-result line not yet answered, keyed by line `uuid`; attachment lines
+    /// inherit their parent's. An entry is dropped once a response or attachment takes it over.
+    private var sentAt: [String: Date] = [:]
 
     var samples: [TokenOutputSpeedSample] {
         self.order.compactMap { id in
@@ -262,37 +281,61 @@ struct ClaudeSessionParser: Sendable {
     /// Every response, timed or not.
     var allRequests: [TokenOutputSpeedRequest] {
         self.order.compactMap { id in
-            self.requests[id].map { TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt) }
+            self.requests[id].map {
+                TokenOutputSpeedRequest(
+                    model: $0.model,
+                    completedAt: $0.completedAt,
+                    firstTokenSeconds: $0.firstTokenSeconds,
+                    promptTokens: $0.cache?.promptTokens,
+                    cacheReadTokens: $0.cache?.read)
+            }
         }
     }
 
     /// Responses are fully decoded since their usage sits at the tail, so a line cut off at the byte
-    /// cap is unusable. Every other entry is dropped once the extractor has read its type, without
-    /// decoding the (often huge) tool output or image payload.
+    /// cap is unusable. Prompt and attachment lines only need the identity and time the extractor reads;
+    /// every other entry is dropped without decoding the (often huge) tool output or image payload.
     mutating func consume(line: Data, truncated: Bool) {
         guard !truncated else { return }
         let fields = line.withUnsafeBytes { raw -> TokenSpeedLineFields? in
             TokenSpeedLineExtractor.extract(raw.bindMemory(to: UInt8.self), allowIncomplete: false)
         }
-        if let fields, fields.type != "assistant" { return }
+        if let fields, fields.type != "assistant" {
+            self.observePromptLine(
+                type: fields.type,
+                uuid: fields.uuid,
+                parentUUID: fields.parentUUID,
+                timestamp: fields.timestamp)
+            return
+        }
         if let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
             self.consume(object: object)
         }
     }
 
     mutating func consume(object: [String: Any]) {
-        guard object["type"] as? String == "assistant",
-              let timestamp = (object["timestamp"] as? String).flatMap(Self.parseTimestamp),
+        guard object["type"] as? String == "assistant" else {
+            self.observePromptLine(
+                type: object["type"] as? String,
+                uuid: object["uuid"] as? String,
+                parentUUID: object["parentUuid"] as? String,
+                timestamp: object["timestamp"] as? String)
+            return
+        }
+        guard let timestamp = (object["timestamp"] as? String).flatMap(Self.parseTimestamp),
               let message = object["message"] as? [String: Any],
               let id = message["id"] as? String,
               let model = message["model"] as? String,
               model != "<synthetic>"
         else { return }
-        let output = ((message["usage"] as? [String: Any])?["output_tokens"] as? NSNumber)?.intValue
+        let usage = message["usage"] as? [String: Any]
+        let output = (usage?["output_tokens"] as? NSNumber)?.intValue
+        let cache = usage.flatMap(ClaudePromptCache.init(usage:))
 
         if var request = self.requests[id] {
             request.completedAt = max(request.completedAt, timestamp)
             if let output { request.outputTokens = max(request.outputTokens, output) }
+            if let cache { request.cache = cache }
             self.requests[id] = request
             return
         }
@@ -300,15 +343,55 @@ struct ClaudeSessionParser: Sendable {
         // Only the response's first line can date its first token.
         let thinkingMilliseconds = ((object["thinkingDurationMs"] as? NSNumber)?.doubleValue)
             .flatMap { $0 >= 0 ? $0 : nil }
+        let firstTokenAt = thinkingMilliseconds.map { timestamp.addingTimeInterval(-$0 / 1000) }
+        let sentAt = (object["parentUuid"] as? String).flatMap { self.sentAt.removeValue(forKey: $0) }
+        var firstTokenSeconds: TimeInterval?
+        if let firstTokenAt, let sentAt, firstTokenAt >= sentAt {
+            firstTokenSeconds = firstTokenAt.timeIntervalSince(sentAt)
+        }
         self.requests[id] = Request(
             model: model,
-            startedAt: thinkingMilliseconds.map { timestamp.addingTimeInterval(-$0 / 1000) },
+            startedAt: firstTokenAt,
+            firstTokenSeconds: firstTokenSeconds,
             completedAt: timestamp,
-            outputTokens: output ?? 0)
+            outputTokens: output ?? 0,
+            cache: cache)
+    }
+
+    /// A prompt or tool result marks when the next request went out; an attachment written after it passes
+    /// that time on, since the response then hangs off the attachment.
+    private mutating func observePromptLine(type: String?, uuid: String?, parentUUID: String?, timestamp: String?) {
+        guard let uuid else { return }
+        switch type {
+        case "user":
+            if let sent = timestamp.flatMap(Self.parseTimestamp) { self.sentAt[uuid] = sent }
+        case "attachment":
+            if let parentUUID, let sent = self.sentAt.removeValue(forKey: parentUUID) { self.sentAt[uuid] = sent }
+        default:
+            break
+        }
     }
 
     private static func parseTimestamp(_ raw: String) -> Date? {
         CostUsageScanner.dateFromTimestamp(raw)
+    }
+}
+
+/// Claude reports uncached input beside cache reads and writes, so the prompt is their sum.
+struct ClaudePromptCache: Sendable {
+    let input: Int
+    let read: Int
+    let write: Int
+
+    init?(usage: [String: Any]) {
+        guard let input = (usage["input_tokens"] as? NSNumber)?.intValue else { return nil }
+        self.input = input
+        self.read = (usage["cache_read_input_tokens"] as? NSNumber)?.intValue ?? 0
+        self.write = (usage["cache_creation_input_tokens"] as? NSNumber)?.intValue ?? 0
+    }
+
+    var promptTokens: Int {
+        self.input + self.read + self.write
     }
 }
 
@@ -379,6 +462,8 @@ struct CodexSessionParser: Sendable {
                 role: fields.payloadRole,
                 payloadModel: fields.payloadModel,
                 outputTokens: nil,
+                promptTokens: nil,
+                cacheReadTokens: nil,
                 outputStartedAt: nil),
             at: timestamp)
     }
@@ -403,6 +488,10 @@ struct CodexSessionParser: Sendable {
                 role: payload["role"] as? String,
                 payloadModel: payload["model"] as? String,
                 outputTokens: (last?["output_tokens"] as? NSNumber)?.intValue,
+                // Codex counts cached input inside input.
+                promptTokens: (last?["input_tokens"] as? NSNumber)?.intValue,
+                cacheReadTokens: ((last?["cached_input_tokens"] ?? last?["cache_read_input_tokens"]) as? NSNumber)?
+                    .intValue,
                 outputStartedAt: outputStartedAt),
             at: timestamp)
     }
@@ -413,6 +502,8 @@ struct CodexSessionParser: Sendable {
         let role: String?
         let payloadModel: String?
         let outputTokens: Int?
+        let promptTokens: Int?
+        let cacheReadTokens: Int?
         /// When a reasoning or message item began streaming, from its `item_completed` event.
         let outputStartedAt: Date?
     }
@@ -440,7 +531,17 @@ struct CodexSessionParser: Sendable {
             guard self.startedAt != nil, let end = self.completedAt else { return }
             guard let outputTokens = line.outputTokens else { return }
             if let model = self.model {
-                self.allRequests.append(TokenOutputSpeedRequest(model: model, completedAt: end))
+                // The request went out with its input, and `item_completed` already checked the order.
+                var firstTokenSeconds: TimeInterval?
+                if let sent = self.startedAt, let first = self.outputStartedAt {
+                    firstTokenSeconds = first.timeIntervalSince(sent)
+                }
+                self.allRequests.append(TokenOutputSpeedRequest(
+                    model: model,
+                    completedAt: end,
+                    firstTokenSeconds: firstTokenSeconds,
+                    promptTokens: line.promptTokens,
+                    cacheReadTokens: line.promptTokens.map { _ in line.cacheReadTokens ?? 0 }))
                 if let start = self.outputStartedAt {
                     self.samples.append(TokenOutputSpeedSample(
                         model: model,

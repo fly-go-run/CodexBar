@@ -1460,3 +1460,9 @@
 
 "Offline · %@" = "Offline · %@";
 "Offline · data may be outdated" = "Offline · data mungkin sudah usang";
+
+"antigravity_cost_estimate_hint" = "Penggunaan lokal × harga API publik · bukan tagihan atau kredit Antigravity";
+"antigravity_no_priced_token_history" = "Tidak ada riwayat token Antigravity berharga yang tersedia.";
+"Gemini Models" = "Model Gemini";
+"Claude and GPT" = "Claude dan GPT";
+"Cache hit" = "Cache hit";

@@ -1461,3 +1461,9 @@
 
 "Offline · %@" = "Sense connexió · %@";
 "Offline · data may be outdated" = "Sense connexió · les dades poden estar desactualitzades";
+
+"antigravity_cost_estimate_hint" = "Ús local × preus públics de l'API · no són càrrecs ni crèdits d'Antigravity";
+"antigravity_no_priced_token_history" = "No hi ha historial de tokens d'Antigravity amb preu disponible.";
+"Gemini Models" = "Models Gemini";
+"Claude and GPT" = "Claude i GPT";
+"Cache hit" = "Encerts de memòria cau";

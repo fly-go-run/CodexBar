@@ -204,7 +204,12 @@ struct UsageMenuCardView: View {
     @Environment(\.menuCardRefreshMonitor) private var refreshMonitor
 
     static func popupMetricTitle(provider: UsageProvider, metric: Model.Metric) -> String {
-        metric.title
+        if provider == .antigravity,
+           let label = Model.antigravityQuotaLabel(metricID: metric.id, title: metric.title)
+        {
+            return label.fullTitle
+        }
+        return metric.title
     }
 
     var body: some View {
@@ -633,8 +638,40 @@ private struct UsageMenuCardUsageContentView: View {
     private var metricRows: some View {
         let layout = self.layoutModel.quotaLayout
         let live = Dictionary(self.model.metrics.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if self.compactMetrics || layout.leadID == nil {
+        if self.compactMetrics || (layout.leadID == nil && layout.groups.isEmpty) {
             ForEach(self.model.metrics, id: \.id) { metric in
+                self.metricRow(metric)
+            }
+        } else if !layout.groups.isEmpty {
+            ForEach(layout.groups, id: \.title) { group in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(group.title)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .foregroundStyle(MenuHighlightStyle.primary(self.isHighlighted))
+                        .lineLimit(1)
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                        ForEach(Array(stride(from: 0, to: group.items.count, by: 2)), id: \.self) { start in
+                            GridRow {
+                                ForEach(group.items[start..<min(start + 2, group.items.count)], id: \.id) { item in
+                                    if let metric = live[item.id] {
+                                        CompactMetricCell(
+                                            metric: metric,
+                                            title: item.title,
+                                            helpTitle: item.helpTitle,
+                                            progressColor: self.model.progressColor,
+                                            emphasizeLowRemaining: true)
+                                    }
+                                }
+                                if start + 1 == group.items.count {
+                                    Color.clear.gridCellUnsizedAxes(.vertical)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ForEach(layout.fullIDs.compactMap { live[$0] }, id: \.id) { metric in
                 self.metricRow(metric)
             }
         } else {
@@ -642,7 +679,14 @@ private struct UsageMenuCardUsageContentView: View {
                 self.metricRow(lead, emphasized: true)
             }
             let compact = layout.compactIDs.compactMap { live[$0] }
-            if !compact.isEmpty {
+            if compact.count == 1, let single = compact.first {
+                CompactMetricCell(
+                    metric: single,
+                    title: UsageMenuCardView.popupMetricTitle(
+                        provider: self.model.provider,
+                        metric: single),
+                    progressColor: self.model.progressColor)
+            } else if !compact.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
                     ForEach(Array(stride(from: 0, to: compact.count, by: 2)), id: \.self) { start in
                         GridRow {
@@ -654,7 +698,7 @@ private struct UsageMenuCardUsageContentView: View {
                                         metric: metric),
                                     progressColor: self.model.progressColor)
                             }
-                            // A lone secondary quota keeps its half width so it never matches the lead.
+                            // In a multi-row grid, an odd trailing cell aligns with column 1 above.
                             if start + 1 == compact.count {
                                 Color.clear.gridCellUnsizedAxes(.vertical)
                             }
@@ -1139,6 +1183,9 @@ extension UsageMenuCardView.Model {
 
     private static func metrics(input: Input) -> [Metric] {
         guard let snapshot = input.snapshot else { return [] }
+        if input.provider == .antigravity {
+            return Self.antigravityMetrics(input: input, snapshot: snapshot)
+        }
         var metrics: [Metric] = []
         let percentStyle: PercentStyle = input.usageBarsShowUsed ? .used : .left
         let labels = Self.rateWindowLabels(input: input, snapshot: snapshot)

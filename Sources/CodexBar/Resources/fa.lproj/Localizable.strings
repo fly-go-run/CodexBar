@@ -1459,3 +1459,9 @@
 
 "Offline · %@" = "آفلاین · %@";
 "Offline · data may be outdated" = "آفلاین · ممکن است داده‌ها قدیمی باشند";
+
+"antigravity_cost_estimate_hint" = "مصرف محلی × قیمت‌های عمومی API · هزینه یا اعتبار Antigravity نیست";
+"antigravity_no_priced_token_history" = "تاریخچهٔ قیمت‌گذاری‌شدهٔ توکن Antigravity موجود نیست.";
+"Gemini Models" = "مدل های Gemini";
+"Claude and GPT" = "Claude و GPT";
+"Cache hit" = "برخورد حافظه نهان";

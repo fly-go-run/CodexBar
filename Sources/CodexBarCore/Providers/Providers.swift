@@ -21,6 +21,7 @@ public struct ProviderDebugPaneCapabilities: Sendable {
 public enum UsageProvider: String, CaseIterable, Sendable, Codable {
     case codex
     case claude
+    case antigravity
 }
 
 // swiftformat:enable sortDeclarations
@@ -47,6 +48,7 @@ public struct IconStyle: RawRepresentable, Hashable, Sendable, CaseIterable, Cus
     // Provider-specific by design: named styles preserve source-compatible renderer entry points.
     public static let codex = Self(provider: .codex)
     public static let claude = Self(provider: .claude)
+    public static let antigravity = Self(provider: .antigravity)
     public static let combined = Self(rawValue: "combined")
 }
 

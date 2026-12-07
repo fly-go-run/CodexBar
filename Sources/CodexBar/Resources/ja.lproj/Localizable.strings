@@ -1455,3 +1455,9 @@
 
 "Offline · %@" = "オフライン · %@";
 "Offline · data may be outdated" = "オフライン · データが古い可能性があります";
+
+"antigravity_cost_estimate_hint" = "ローカル使用量 × 公開API価格 · Antigravity の請求やクレジットではありません";
+"antigravity_no_priced_token_history" = "価格付きの Antigravity トークン履歴がありません。";
+"Gemini Models" = "Geminiモデル";
+"Claude and GPT" = "Claude および GPT";
+"Cache hit" = "キャッシュヒット";

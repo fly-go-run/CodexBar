@@ -284,6 +284,34 @@ public struct CostUsageFetcher: Sendable {
 
         let clampedHistoryDays = max(1, historyDays)
 
+        // Provider-specific by design: Antigravity reads its own local stores without the shared transcript scanner.
+        if provider == .antigravity {
+            let calendar = overrideScannerOptions?.calendar ?? .current
+            let pricing = AntigravityPricingOptions(
+                cacheRoot: overrideScannerOptions?.cacheRoot,
+                refresh: PricingRefreshOptions(
+                    provider: .antigravity,
+                    isAllowed: allowPricingRefresh,
+                    retryUnknown: retryUnknownPricing,
+                    inBackground: refreshPricingInBackground || !forceRefresh),
+                client: modelsDevClient)
+            if let local = try await self.loadPricedAntigravityLocalSnapshot(
+                context: .init(environment: environment),
+                now: now,
+                historyDays: clampedHistoryDays,
+                calendar: calendar,
+                pricing: pricing)
+            {
+                return local
+            }
+            return Self.tokenSnapshot(
+                from: CostUsageDailyReport(data: [], summary: nil),
+                now: now,
+                historyDays: clampedHistoryDays,
+                calendar: calendar,
+                historyCoverageIsEstablished: false)
+        }
+
         var options = Self.resolvedScannerOptions(
             overrideScannerOptions,
             provider: provider,
@@ -565,7 +593,7 @@ public struct CostUsageFetcher: Sendable {
     {
         guard options.isAllowed,
               options.retryUnknown,
-              options.provider == .codex || options.provider == .claude
+              options.provider == .codex || options.provider == .claude || options.provider == .antigravity
         else { return }
 
         if options.inBackground {
@@ -575,6 +603,101 @@ public struct CostUsageFetcher: Sendable {
         } else {
             await ModelsDevPricingPipeline.refreshIfNeeded(now: now, cacheRoot: cacheRoot, client: client)
         }
+    }
+
+    private struct AntigravityPricingOptions {
+        let cacheRoot: URL?
+        let refresh: PricingRefreshOptions
+        let client: ModelsDevClient
+    }
+
+    private static func loadPricedAntigravityLocalSnapshot(
+        context: AntigravityLocalReader.Context,
+        now: Date,
+        historyDays: Int,
+        calendar: Calendar,
+        pricing: AntigravityPricingOptions) async throws -> CostUsageTokenSnapshot?
+    {
+        let snapshot = try await self.loadAntigravityLocalSnapshot(
+            context: context,
+            now: now,
+            historyDays: historyDays,
+            calendar: calendar,
+            pricingCacheRoot: pricing.cacheRoot)
+        // Antigravity returns before the shared scan path, so it requests its own unknown-model pricing
+        // refresh; without it a newly released model stays unpriced forever.
+        guard let snapshot, !snapshot.daily.isEmpty,
+              pricing.refresh.isAllowed,
+              pricing.refresh.retryUnknown
+        else { return snapshot }
+        guard let request = Self.unknownPricingRefreshRequest(
+            provider: .antigravity,
+            daily: CostUsageDailyReport(data: snapshot.daily, summary: nil),
+            now: now,
+            cacheRoot: pricing.cacheRoot,
+            client: pricing.client)
+        else {
+            await self.refreshPricingIfAllowed(
+                options: PricingRefreshOptions(
+                    provider: pricing.refresh.provider, isAllowed: true, retryUnknown: true, inBackground: true),
+                now: now,
+                cacheRoot: pricing.cacheRoot,
+                client: pricing.client)
+            return snapshot
+        }
+        guard await Self.refreshUnknownPricingIfNeeded(request, inBackground: pricing.refresh.inBackground)
+        else { return snapshot }
+        let repriced = try await self.loadAntigravityLocalSnapshot(
+            context: context,
+            now: now,
+            historyDays: historyDays,
+            calendar: calendar,
+            pricingCacheRoot: pricing.cacheRoot)
+        // A pricing download must not replace a complete scan with history truncated in the meantime.
+        guard let repriced, snapshot.historyScanIsPartial || !repriced.historyScanIsPartial else { return snapshot }
+        return repriced
+    }
+
+    private static func loadAntigravityLocalSnapshot(
+        context: AntigravityLocalReader.Context,
+        now: Date,
+        historyDays: Int,
+        calendar: Calendar,
+        pricingCacheRoot: URL?) async throws -> CostUsageTokenSnapshot?
+    {
+        let reportResult = try await CostUsageScanExecutor.run { checkCancellation in
+            try AntigravityLocalReader.makeDailyReportWithStatus(
+                context: context,
+                calendar: calendar,
+                estimateCost: true,
+                pricingCacheRoot: pricingCacheRoot,
+                checkCancellation: checkCancellation)
+        }
+        // Partial scans keep their rows as a marked lower bound; contradicted or unstable evidence stays
+        // unpublishable because the surviving rows may be wrong, not merely incomplete.
+        guard reportResult.isAvailable
+            || (!reportResult.report.data.isEmpty && !reportResult.evidenceIsContradicted
+                && !reportResult.evidenceIsUnstable)
+        else { return nil }
+        let report = reportResult.report
+        guard !report.data.isEmpty || reportResult.isComplete else { return nil }
+        let entries = CostReportingPeriod.rolling(days: historyDays).entries(report.data, now: now, calendar: calendar)
+        let costs = entries.compactMap(\.costUSD)
+        let summary: CostUsageDailyReport.Summary? = entries.isEmpty ? nil : .init(
+            totalInputTokens: nil,
+            totalOutputTokens: nil,
+            totalTokens: CheckedSum.integers(entries.compactMap(\.totalTokens)),
+            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
+        let daily = CostUsageDailyReport(data: entries, summary: summary)
+        return Self.tokenSnapshot(
+            from: daily,
+            now: now,
+            historyDays: historyDays,
+            useCurrentLocalDayForSession: true,
+            calendar: calendar,
+            historyCoverageIsEstablished: reportResult.isComplete,
+            historyScanIsPartial: !reportResult.isComplete,
+            costProvenance: daily.summary?.totalCostUSD == nil ? .unknown : .listPriceEstimate)
     }
 
     private struct UnknownPricingRefreshRequest: Sendable {
@@ -591,13 +714,15 @@ public struct CostUsageFetcher: Sendable {
         cacheRoot: URL?,
         client: ModelsDevClient) -> UnknownPricingRefreshRequest?
     {
-        guard provider == .codex || provider == .claude else { return nil }
+        guard provider == .codex || provider == .claude || provider == .antigravity else { return nil }
         var targets = Set<ModelsDevPricingTarget>()
         for entry in daily.data {
             for breakdown in entry.modelBreakdowns ?? [] {
                 guard breakdown.costUSD == nil else { continue }
                 let pricingTargets: [(providerID: String, modelID: String)]
-                if provider == .codex {
+                if provider == .antigravity {
+                    pricingTargets = AntigravityLocalReader.pricingRefreshTargets(for: breakdown.modelName)
+                } else if provider == .codex {
                     guard CodexSubscriptionModel.countsTowardSubscription(modelName: breakdown.modelName)
                     else { continue }
                     guard !CostUsagePricing.isCodexUnattributedModel(breakdown.modelName) else { continue }

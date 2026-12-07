@@ -28,32 +28,17 @@ struct MenuBarPane: View {
 
         Form {
             Section {
-                SettingsMenuPicker(
-                    selection: self.$settings.menuBarIconStyle,
-                    options: MenuBarSettingsMenuOptions.iconStyles,
-                    label: {
-                        SettingsRowLabel(
-                            L("menu_bar_style_title"),
-                            subtitle: L("menu_bar_style_subtitle"))
-                    },
-                    optionLabel: { style in
-                        Text(style.label)
-                    })
-
                 Toggle(isOn: self.$settings.menuBarHighContrastOnInactiveDisplays) {
                     SettingsRowLabel(
                         L("menu_bar_inactive_display_contrast_title"),
-                        subtitle: "\(MenuBarIconStyle.iconAndPercent.label): "
-                            + L("menu_bar_inactive_display_contrast_subtitle"))
+                        subtitle: L("menu_bar_inactive_display_contrast_subtitle"))
                 }
-                .disabled(!Self.inactiveDisplayContrastAvailable(for: self.settings.menuBarIconStyle))
 
                 Toggle(isOn: self.$settings.menuBarColorPace) {
                     SettingsRowLabel(
                         L("Color Pace Indicator"),
                         subtitle: paceColorSubtitle)
                 }
-                .disabled(self.settings.menuBarIconStyle != .iconAndPercent)
 
                 SettingsMenuPicker(
                     selection: self.$settings.menuBarPaceReservePositive,
@@ -62,7 +47,6 @@ struct MenuBarPane: View {
                     optionLabel: { reservePositive in
                         Text(reservePositive ? L("Reserve is +") : L("Ahead of pace is +"))
                     })
-                    .disabled(self.settings.menuBarIconStyle != .iconAndPercent)
 
                 Toggle(isOn: self.$settings.menuBarColorByProvider) {
                     Text(L("Color by provider"))
@@ -73,7 +57,6 @@ struct MenuBarPane: View {
 
             Section {
                 MenuBarLayoutEditor(settings: self.settings, store: self.store)
-                    .disabled(self.settings.menuBarIconStyle != .iconAndPercent)
             } header: {
                 Text(L("menu_bar_layout_title"))
             } footer: {
@@ -126,21 +109,8 @@ struct MenuBarPane: View {
 
                 UnifiedIconSourcePicker(selection: self.$settings.unifiedIconSource)
                     .disabled(!self.settings.mergeIcons || self.mergedIconPresentation.effectiveStyle == .stacked)
-
-                self.overviewProviderRow
-                    .disabled(!self.settings.mergeIcons)
             } header: {
                 Text(L("section_combined_icon"))
-            }
-
-            Section {
-                Toggle(isOn: self.$settings.randomBlinkEnabled) {
-                    SettingsRowLabel(L("surprise_me_title"), subtitle: L("surprise_me_subtitle"))
-                }
-                // Brand icons (including stacked rows, which require them) never draw blink frames.
-                .disabled(self.settings.menuBarShowsBrandIconWithPercent)
-            } header: {
-                Text(L("section_animation"))
             }
         }
         .formStyle(.grouped)

@@ -6,5 +6,6 @@ enum ProviderImplementationManifest {
     static let implementations: [any ProviderImplementation] = [
         CodexProviderImplementation(),
         ClaudeProviderImplementation(),
+        AntigravityProviderImplementation(),
     ]
 }

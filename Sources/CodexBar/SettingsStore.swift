@@ -505,8 +505,8 @@ extension SettingsStore {
                 "highlightMenuCardsOnHover",
                 fallback: true,
                 from: userDefaults),
-            menuBarShowsBrandIconWithPercent: userDefaults.object(
-                forKey: "menuBarShowsBrandIconWithPercent") as? Bool ?? false,
+            // Menu bar always starts in Icon + Percent mode rather than the legacy bars/critters meter.
+            menuBarShowsBrandIconWithPercent: true,
             menuBarHidesCritters: userDefaults.object(forKey: "menuBarHidesCritters") as? Bool ?? false,
             menuBarColorPace: userDefaults.bool(forKey: "menuBarColorPace"),
             menuBarPaceReservePositive: userDefaults.bool(forKey: "menuBarPaceReservePositive"),

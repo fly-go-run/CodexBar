@@ -5,11 +5,11 @@ import Testing
 
 struct ProviderRawValueRoundTripTests {
     @Test
-    func `provider enum exposes exactly codex and claude`() {
-        #expect(UsageProvider.allCases.map(\.rawValue) == ["codex", "claude"])
+    func `provider enum exposes exactly codex claude and antigravity`() {
+        #expect(UsageProvider.allCases.map(\.rawValue) == ["codex", "claude", "antigravity"])
     }
 
-    @Test(arguments: ["codex", "claude"])
+    @Test(arguments: ["codex", "claude", "antigravity"])
     func `raw values round trip through config widget and CLI wire formats`(raw: String) throws {
         let provider = try #require(UsageProvider(rawValue: raw))
         #expect(provider.rawValue == raw)

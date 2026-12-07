@@ -182,7 +182,7 @@ extension InlineUsageDashboardModel {
             MenuCardHeightFingerprint.join(self.points.map(\.heightFingerprint)),
             MenuCardHeightFingerprint.join(self.quotaWindows.map(\.heightFingerprint)),
             MenuCardHeightFingerprint.join(self.detailLines.map { MenuCardHeightFingerprint.field("detail", $0) }),
-            MenuCardHeightFingerprint.field("tokenSpeed", self.tokenSpeed.map { "\($0.rows.count)" }),
+            MenuCardHeightFingerprint.field("tokenSpeed", self.tokenSpeed.map(\.detailLayout)),
             MenuCardHeightFingerprint.field("chartCaption", self.chartCaption == nil ? nil : "1"),
             MenuCardHeightFingerprint.field("costStrip", self.costStrip.map { "\($0.count)" }),
         ])

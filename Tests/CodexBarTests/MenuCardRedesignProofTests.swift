@@ -180,6 +180,115 @@ struct MenuCardRedesignProofTests {
         }
     }
 
+    @Test
+    func `renders the synthetic Antigravity usage card`() throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_MENU_CARD_PROOF"] else { return }
+        for language in ["zh-Hans", "en"] {
+            try CodexBarLocalizationOverride.$appLanguage.withValue(language) {
+                let model = try Self.antigravityModel(includeThirdParty: true)
+                let singleFamily = try Self.antigravityModel(includeThirdParty: false)
+                for scheme in [ColorScheme.light, .dark] {
+                    try Self.render(
+                        model,
+                        scheme: scheme,
+                        name: "antigravity-card-\(language)-\(scheme == .dark ? "dark" : "light")",
+                        directory: directory)
+                    try Self.render(
+                        singleFamily,
+                        scheme: scheme,
+                        name: "antigravity-two-lane-\(language)-\(scheme == .dark ? "dark" : "light")",
+                        directory: directory)
+                }
+            }
+        }
+    }
+
+    private static func antigravityModel(includeThirdParty: Bool) throws -> UsageMenuCardView.Model {
+        let now = Date()
+        let tokenSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 12_000_000,
+            sessionCostUSD: 8.17,
+            last30DaysTokens: 28_000_000,
+            last30DaysCostUSD: 8.17,
+            last30DaysRequests: 79,
+            historyDays: 30,
+            historyScanIsPartial: true,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: now.formatted(.iso8601.year().month().day()),
+                    inputTokens: 25_000_000,
+                    outputTokens: 3_000_000,
+                    totalTokens: 28_000_000,
+                    costUSD: 8.17,
+                    modelsUsed: ["gemini-3.8-pro"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+        var windows = [
+            NamedRateWindow(
+                id: "antigravity-quota-summary-gemini-5h",
+                title: "Gemini 5-hour",
+                window: RateWindow(
+                    usedPercent: includeThirdParty ? 0 : 29,
+                    windowMinutes: 300,
+                    resetsAt: now.addingTimeInterval(includeThirdParty ? (4 * 3600 + 59 * 60) : (1 * 3600 + 48 * 60)),
+                    resetDescription: nil)),
+            NamedRateWindow(
+                id: "antigravity-quota-summary-gemini-weekly",
+                title: "Gemini weekly",
+                window: RateWindow(
+                    usedPercent: includeThirdParty ? 0 : 7,
+                    windowMinutes: 10080,
+                    resetsAt: now.addingTimeInterval(6 * 86400 + 20 * 3600),
+                    resetDescription: nil)),
+        ]
+        if includeThirdParty {
+            windows.append(contentsOf: [
+                NamedRateWindow(
+                    id: "antigravity-quota-summary-3p-5h",
+                    title: "Claude/GPT 5-hour",
+                    window: RateWindow(
+                        usedPercent: 0,
+                        windowMinutes: 300,
+                        resetsAt: now.addingTimeInterval(4 * 3600 + 59 * 60),
+                        resetDescription: nil)),
+                NamedRateWindow(
+                    id: "antigravity-quota-summary-3p-weekly",
+                    title: "Claude/GPT weekly",
+                    window: RateWindow(
+                        usedPercent: 0,
+                        windowMinutes: 10080,
+                        resetsAt: now.addingTimeInterval(6 * 86400 + 23 * 3600),
+                        resetDescription: nil)),
+            ])
+        }
+        let snapshot = UsageSnapshot(
+            primary: nil,
+            secondary: nil,
+            tertiary: nil,
+            extraRateWindows: windows,
+            updatedAt: now.addingTimeInterval(-120))
+
+        return try UsageMenuCardView.Model.make(.init(
+            provider: .antigravity,
+            metadata: #require(ProviderDefaults.metadata[.antigravity]),
+            snapshot: snapshot,
+            credits: nil,
+            creditsError: nil,
+            dashboardError: nil,
+            tokenSnapshot: tokenSnapshot,
+            tokenError: nil,
+            account: AccountInfo(email: nil, plan: nil),
+            isRefreshing: false,
+            lastError: nil,
+            usageBarsShowUsed: false,
+            resetTimeDisplayStyle: .countdown,
+            tokenCostUsageEnabled: true,
+            showOptionalCreditsAndExtraUsage: true,
+            hidePersonalInfo: false,
+            now: now))
+    }
+
     private static func write(_ view: some View, name: String, directory: String) throws {
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)

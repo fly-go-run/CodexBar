@@ -68,8 +68,8 @@ struct StatusMenuSwitcherTrackingTests {
         controller.menuRefreshEnabledOverrideForTesting = true
         controller.openMenus[ObjectIdentifier(menu)] = menu
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 2))
-        let mouseUp = try #require(switcher._test_mouseUpEvent(buttonTag: 2))
+        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 1))
+        let mouseUp = try #require(switcher._test_mouseUpEvent(buttonTag: 1))
 
         var rebuildCount = 0
         controller._test_openMenuRebuildObserver = { _ in
@@ -142,8 +142,8 @@ struct StatusMenuSwitcherTrackingTests {
         controller.menuRefreshEnabledOverrideForTesting = true
         controller.openMenus[ObjectIdentifier(menu)] = menu
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 2))
-        let mouseUpElsewhere = try #require(switcher._test_mouseUpEvent(buttonTag: 1))
+        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 1))
+        let mouseUpElsewhere = try #require(switcher._test_mouseUpEvent(buttonTag: 0))
 
         var rebuildCount = 0
         controller._test_openMenuRebuildObserver = { _ in

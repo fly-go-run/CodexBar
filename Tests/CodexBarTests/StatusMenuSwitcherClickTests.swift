@@ -100,26 +100,21 @@ struct StatusMenuSwitcherClickTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
 
-        // Step 1: provider → Overview via the runtime click path.
+        // Step 1: Claude → Codex via the runtime click path (tag 0 is Codex, tag 1 is Claude).
         let switcher1 = try #require(menu.items.first?.view as? ProviderSwitcherView)
         #expect(switcher1._test_simulateRuntimeClick(buttonTag: 0))
-        #expect(settings.mergedMenuLastSelectedWasOverview == true)
+        #expect(settings.mergedMenuLastSelectedWasOverview == false)
+        #expect(settings.selectedMenuProvider == .codex)
 
-        // Step 2: Overview → provider via the runtime click path. Tag 2 is the second provider
-        // (claude) since tag 0 is Overview and tag 1 is the first provider.
+        // Step 2: Codex → Claude via the runtime click path.
         let switcher2 = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        #expect(switcher2._test_simulateRuntimeClick(buttonTag: 2))
+        #expect(switcher2._test_simulateRuntimeClick(buttonTag: 1))
         #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(settings.selectedMenuProvider == .claude)
 
-        // Step 3: provider → Overview again.
+        // Step 3: Claude → Codex again.
         let switcher3 = try #require(menu.items.first?.view as? ProviderSwitcherView)
         #expect(switcher3._test_simulateRuntimeClick(buttonTag: 0))
-        #expect(settings.mergedMenuLastSelectedWasOverview == true)
-
-        // Step 4: Overview → other provider. This is the click that previously got dropped.
-        let switcher4 = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        #expect(switcher4._test_simulateRuntimeClick(buttonTag: 1))
         #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(settings.selectedMenuProvider == .codex)
     }
@@ -227,7 +222,7 @@ struct StatusMenuSwitcherClickTests {
         controller.menuWillOpen(menu)
 
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        #expect(switcher._test_simulateRuntimeClick(buttonTag: 2))
+        #expect(switcher._test_simulateRuntimeClick(buttonTag: 1))
 
         #expect(settings.selectedMenuProvider == .claude)
         #expect(controller.lastAppliedMergedIconRenderSignature?.contains("provider=codex") == true)
@@ -279,7 +274,7 @@ struct StatusMenuSwitcherClickTests {
 
         let openedVersion = controller.menuContentVersion
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        #expect(switcher._test_simulateRuntimeClick(buttonTag: 2))
+        #expect(switcher._test_simulateRuntimeClick(buttonTag: 1))
 
         #expect(settings.selectedMenuProvider == .claude)
         #expect(controller.menuContentVersion != openedVersion)
@@ -338,14 +333,14 @@ struct StatusMenuSwitcherClickTests {
         controller.menuWillOpen(menu)
 
         let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        #expect(switcher._test_simulateRuntimeClick(buttonTag: 2))
+        #expect(switcher._test_simulateRuntimeClick(buttonTag: 1))
         #expect(settings.selectedMenuProvider == .claude)
         await controller.providerSelectionUIRefreshTask?.value
         #expect(controller.needsMenuBarIconAnimation() == true)
         #expect(controller.animationDriver != nil)
         #expect(controller.lastAppliedMergedIconRenderSignature?.contains("provider=claude") == true)
 
-        #expect(switcher._test_simulateRuntimeClick(buttonTag: 1))
+        #expect(switcher._test_simulateRuntimeClick(buttonTag: 0))
         #expect(settings.selectedMenuProvider == .codex)
         await controller.providerSelectionUIRefreshTask?.value
         #expect(controller.needsMenuBarIconAnimation() == false)

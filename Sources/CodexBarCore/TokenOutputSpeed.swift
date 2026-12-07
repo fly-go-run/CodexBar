@@ -35,10 +35,39 @@ public struct TokenOutputSpeedSample: Sendable, Equatable {
 public struct TokenOutputSpeedRequest: Sendable, Equatable {
     public let model: String
     public let completedAt: Date
+    /// Wait from sending the request to its first streamed token (time to first token); nil when the log
+    /// does not date both ends.
+    public let firstTokenSeconds: TimeInterval?
+    /// Every prompt token the request sent, cached or not; nil when the log does not report it.
+    public let promptTokens: Int?
+    /// Prompt tokens served from the prompt cache.
+    public let cacheReadTokens: Int?
 
-    public init(model: String, completedAt: Date) {
+    public init(
+        model: String,
+        completedAt: Date,
+        firstTokenSeconds: TimeInterval? = nil,
+        promptTokens: Int? = nil,
+        cacheReadTokens: Int? = nil)
+    {
         self.model = model
         self.completedAt = completedAt
+        self.firstTokenSeconds = firstTokenSeconds
+        self.promptTokens = promptTokens
+        self.cacheReadTokens = cacheReadTokens
+    }
+
+    /// A wait past ten minutes is a stalled or retried request rather than latency.
+    var measurableFirstTokenSeconds: TimeInterval? {
+        self.firstTokenSeconds.flatMap { $0 > 0 && $0 <= 600 ? $0 : nil }
+    }
+
+    /// Cache reads and prompt size, when both are known and consistent.
+    var measurableCache: (read: Int, prompt: Int)? {
+        guard let prompt = self.promptTokens, let read = self.cacheReadTokens,
+              prompt > 0, read >= 0, read <= prompt
+        else { return nil }
+        return (read, prompt)
     }
 }
 
@@ -53,6 +82,19 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
         public let seconds: TimeInterval
         /// Median of the per-request rates: one stalled or unusually quick response does not move it.
         public let medianTokensPerSecond: Double
+        /// Median wait for the first token over the same window's requests, timed or not; nil when none
+        /// recorded it.
+        public var medianFirstTokenSeconds: Double?
+        /// Requests behind `medianFirstTokenSeconds`.
+        public var firstTokenRequestCount = 0
+        /// Prompt cache reads and prompt tokens over the window's requests that reported both.
+        public var cacheReadTokens = 0
+        public var cachePromptTokens = 0
+
+        /// Share of prompt tokens served from the cache; nil when no request reported it.
+        public var cacheHitRate: Double? {
+            self.cachePromptTokens > 0 ? Double(self.cacheReadTokens) / Double(self.cachePromptTokens) : nil
+        }
 
         /// Duration-weighted, so long responses count proportionally to the time they took.
         public var tokensPerSecond: Double {
@@ -74,6 +116,10 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
     /// Per-model rate in the most recent ten-minute periods that had requests, oldest first, at most
     /// `recentPeriodCount` of them. Idle periods are skipped, so bursty use still reads as one continuous trend.
     public let recentRates: [String: [Double]]
+    /// Per-model median wait for the first token over the same kind of periods, oldest first.
+    public let recentFirstTokens: [String: [Double]]
+    /// Per-model prompt cache hit rate (0...1) over the same kind of periods, oldest first.
+    public let recentCacheHitRates: [String: [Double]]
     /// Every request in the window across all models, timed or not.
     public let requestCount: Int
     /// Every request in the trailing hour across all models, timed or not.
@@ -94,60 +140,96 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
         let requests = requests ?? samples.map { TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt) }
         let allRequests = requests.filter { inWindow($0.completedAt, windowSeconds) }
         let recentRequests = allRequests.filter { inWindow($0.completedAt, 60 * 60) }
-        let dayCounts = Dictionary(allRequests.map { ($0.model, 1) }, uniquingKeysWith: +)
-        let hourCounts = Dictionary(recentRequests.map { ($0.model, 1) }, uniquingKeysWith: +)
         self.windowSeconds = windowSeconds
         self.updatedAt = now
         self.requestCount = allRequests.count
         self.lastHourRequestCount = recentRequests.count
-        self.models = Self.modelBuckets(measurable, totals: dayCounts)
+        self.models = Self.modelBuckets(measurable, requests: allRequests)
         let recent = measurable.filter { inWindow($0.completedAt, 60 * 60) }
         self.lastHour = recent.isEmpty
             ? nil
-            : Self.bucket(model: nil, samples: recent, totalRequestCount: recentRequests.count)
-        self.lastHourModels = Self.modelBuckets(recent, totals: hourCounts)
-        self.recentRates = Self.recentRates(measurable, now: now)
+            : Self.bucket(model: nil, samples: recent, requests: recentRequests)
+        self.lastHourModels = Self.modelBuckets(recent, requests: recentRequests)
+        self.recentRates = Self.recentSeries(measurable, model: \.model, completedAt: \.completedAt, now: now) {
+            let seconds = $0.reduce(0) { $0 + $1.durationSeconds }
+            return seconds > 0 ? Double($0.reduce(0) { $0 + $1.outputTokens }) / seconds : nil
+        }
+        self.recentFirstTokens = Self.recentSeries(
+            allRequests.filter { $0.measurableFirstTokenSeconds != nil },
+            model: \.model,
+            completedAt: \.completedAt,
+            now: now)
+        { Self.median($0.compactMap(\.measurableFirstTokenSeconds)) }
+        self.recentCacheHitRates = Self.recentSeries(
+            allRequests.filter { $0.measurableCache != nil },
+            model: \.model,
+            completedAt: \.completedAt,
+            now: now)
+        { Self.cacheHitRate($0) }
     }
 
     public var isEmpty: Bool {
         self.models.isEmpty
     }
 
-    private static func modelBuckets(_ samples: [TokenOutputSpeedSample], totals: [String: Int]) -> [Bucket] {
-        Dictionary(grouping: samples, by: \.model)
-            .map { Self.bucket(model: $0.key, samples: $0.value, totalRequestCount: totals[$0.key] ?? 0) }
+    private static func modelBuckets(_ samples: [TokenOutputSpeedSample], requests: [TokenOutputSpeedRequest])
+        -> [Bucket]
+    {
+        let requestsByModel = Dictionary(grouping: requests, by: \.model)
+        return Dictionary(grouping: samples, by: \.model)
+            .map { Self.bucket(model: $0.key, samples: $0.value, requests: requestsByModel[$0.key] ?? []) }
             .sorted { lhs, rhs in
                 lhs.outputTokens != rhs.outputTokens ? lhs.outputTokens > rhs.outputTokens : lhs.model! < rhs.model!
             }
     }
 
-    private static func bucket(model: String?, samples: [TokenOutputSpeedSample], totalRequestCount: Int) -> Bucket {
-        let rates = samples.map { Double($0.outputTokens) / $0.durationSeconds }.sorted()
-        let middle = rates.count / 2
-        let median = rates.isEmpty ? 0 : rates.count.isMultiple(of: 2)
-            ? (rates[middle - 1] + rates[middle]) / 2
-            : rates[middle]
+    private static func bucket(
+        model: String?,
+        samples: [TokenOutputSpeedSample],
+        requests: [TokenOutputSpeedRequest]) -> Bucket
+    {
+        let firstTokens = requests.compactMap(\.measurableFirstTokenSeconds)
+        let caches = requests.compactMap(\.measurableCache)
         return Bucket(
             model: model,
             requestCount: samples.count,
-            totalRequestCount: max(totalRequestCount, samples.count),
+            totalRequestCount: max(requests.count, samples.count),
             outputTokens: samples.reduce(0) { $0 + $1.outputTokens },
             seconds: samples.reduce(0) { $0 + $1.durationSeconds },
-            medianTokensPerSecond: median)
+            medianTokensPerSecond: self.median(samples.map { Double($0.outputTokens) / $0.durationSeconds }) ?? 0,
+            medianFirstTokenSeconds: self.median(firstTokens),
+            firstTokenRequestCount: firstTokens.count,
+            cacheReadTokens: caches.reduce(0) { $0 + $1.read },
+            cachePromptTokens: caches.reduce(0) { $0 + $1.prompt })
     }
 
-    private static func recentRates(_ samples: [TokenOutputSpeedSample], now: Date) -> [String: [Double]] {
-        Dictionary(grouping: samples, by: \.model).mapValues { modelSamples in
-            var periods: [Int: (tokens: Int, seconds: TimeInterval)] = [:]
-            for sample in modelSamples {
-                let periodsAgo = Int(now.timeIntervalSince(sample.completedAt) / Self.recentPeriodSeconds)
-                periods[periodsAgo, default: (0, 0)].tokens += sample.outputTokens
-                periods[periodsAgo, default: (0, 0)].seconds += sample.durationSeconds
+    private static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let middle = sorted.count / 2
+        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+    }
+
+    /// Token-weighted, so a long prompt counts for its size.
+    private static func cacheHitRate(_ requests: [TokenOutputSpeedRequest]) -> Double? {
+        let caches = requests.compactMap(\.measurableCache)
+        let prompt = caches.reduce(0) { $0 + $1.prompt }
+        return prompt > 0 ? Double(caches.reduce(0) { $0 + $1.read }) / Double(prompt) : nil
+    }
+
+    /// One value per model and ten-minute period, for the most recent `recentPeriodCount` periods that had items.
+    private static func recentSeries<Item>(
+        _ items: [Item],
+        model: KeyPath<Item, String>,
+        completedAt: KeyPath<Item, Date>,
+        now: Date,
+        value: ([Item]) -> Double?) -> [String: [Double]]
+    {
+        Dictionary(grouping: items) { $0[keyPath: model] }.mapValues { modelItems in
+            let periods = Dictionary(grouping: modelItems) {
+                Int(now.timeIntervalSince($0[keyPath: completedAt]) / Self.recentPeriodSeconds)
             }
-            return periods.keys.sorted().prefix(Self.recentPeriodCount).reversed().compactMap { key in
-                guard let period = periods[key], period.seconds > 0 else { return nil }
-                return Double(period.tokens) / period.seconds
-            }
+            return periods.keys.sorted().prefix(Self.recentPeriodCount).reversed().compactMap { periods[$0].flatMap(value) }
         }
     }
 }
@@ -229,8 +311,18 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
             roots = claudeProjectsRoots ?? ClaudeConfigPaths.costProjectsRoots(environment: environment)
         case .codex:
             roots = Self.codexSessionsRoots(codexHomePath: codexHomePath, environment: environment)
-        default:
-            return nil
+        case .antigravity:
+            // Antigravity keeps requests in SQLite conversation stores rather than JSONL session logs.
+            let records = try AntigravityLocalReader.speedRecords(
+                context: .init(environment: environment),
+                since: now.addingTimeInterval(-windowSeconds),
+                checkCancellation: { try Task.checkCancellation() })
+            let snapshot = TokenOutputSpeedSnapshot(
+                samples: records.samples,
+                requests: records.requests,
+                now: now,
+                windowSeconds: windowSeconds)
+            return snapshot.isEmpty ? nil : snapshot
         }
 
         let cutoff = now.addingTimeInterval(-windowSeconds)

@@ -823,6 +823,74 @@ extension InlineCostHistoryDashboardLabelTests {
         #expect(dashboard.detailLines.contains { $0.contains("Previous window") } == false)
     }
 
+    @Test
+    func `antigravity uses compact cost strip without duplicating request lines and localizes 30d`() throws {
+        let now = Date(timeIntervalSince1970: 1_784_116_800)
+        let metadata = try #require(ProviderDefaults.metadata[.antigravity])
+        let tokenSnapshot = CostUsageTokenSnapshot(
+            sessionTokens: 0,
+            sessionCostUSD: 0,
+            last30DaysTokens: 4_300_000,
+            last30DaysCostUSD: 2.80,
+            last30DaysRequests: 32,
+            historyDays: 30,
+            historyScanIsPartial: true,
+            daily: [
+                CostUsageDailyReport.Entry(
+                    date: "2026-07-15",
+                    inputTokens: 4_000_000,
+                    outputTokens: 300_000,
+                    totalTokens: 4_300_000,
+                    costUSD: 2.80,
+                    modelsUsed: ["gemini-3.8-flash"],
+                    modelBreakdowns: nil),
+            ],
+            updatedAt: now)
+
+        func makeDashboard(language: String) throws -> InlineUsageDashboardModel {
+            try CodexBarLocalizationOverride.$appLanguage.withValue(language) {
+                let model = UsageMenuCardView.Model.make(.init(
+                    provider: .antigravity,
+                    metadata: metadata,
+                    snapshot: UsageSnapshot(primary: nil, secondary: nil, updatedAt: now),
+                    credits: nil,
+                    creditsError: nil,
+                    dashboardError: nil,
+                    tokenSnapshot: tokenSnapshot,
+                    tokenError: nil,
+                    account: AccountInfo(email: nil, plan: nil),
+                    isRefreshing: false,
+                    lastError: nil,
+                    usageBarsShowUsed: false,
+                    resetTimeDisplayStyle: .countdown,
+                    tokenCostUsageEnabled: true,
+                    showOptionalCreditsAndExtraUsage: true,
+                    hidePersonalInfo: false,
+                    now: now))
+                return try #require(model.inlineUsageDashboard)
+            }
+        }
+
+        let zh = try makeDashboard(language: "zh-Hans")
+        let zhStrip = try #require(zh.costStrip)
+        #expect(zhStrip.map(\.title) == ["今日", "近 30 天", "Token"])
+        #expect(zhStrip.map(\.value) == ["$0.00", "$2.80", "4.3M"])
+        #expect(zhStrip[1].detail == "4.3M token · 32 请求")
+        #expect(zhStrip[2].detail == "32 次请求")
+        #expect(zh.kpis.map(\.title) == ["今日", "30 天", "近 30 天 token 用量", "请求"])
+        #expect(zh.detailLines.isEmpty)
+        #expect(zh.chartHelp?.contains("部分本地历史") == true)
+
+        let en = try makeDashboard(language: "en")
+        let enStrip = try #require(en.costStrip)
+        #expect(enStrip.map(\.title) == ["Today", "Last 30 days", "Tokens"])
+        #expect(enStrip.map(\.value) == ["$0.00", "$2.80", "4.3M"])
+        #expect(enStrip[1].detail == "4.3M tokens · 32 requests")
+        #expect(enStrip[2].detail == "32 requests")
+        #expect(en.detailLines.isEmpty)
+        #expect(en.chartHelp?.contains("Partial local history") == true)
+    }
+
     private static func normalizedDateText(_ value: String) -> String {
         value
             .replacingOccurrences(of: "\u{202F}", with: " ")

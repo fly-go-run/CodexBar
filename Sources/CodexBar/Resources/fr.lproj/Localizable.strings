@@ -1456,3 +1456,9 @@
 
 "Offline · %@" = "Hors ligne · %@";
 "Offline · data may be outdated" = "Hors ligne · les données peuvent être obsolètes";
+
+"antigravity_cost_estimate_hint" = "Usage local × tarifs API publics · ni frais ni crédits Antigravity";
+"antigravity_no_priced_token_history" = "Aucun historique de tokens Antigravity tarifé n'est disponible.";
+"Gemini Models" = "Modèles Gemini";
+"Claude and GPT" = "Claude et GPT";
+"Cache hit" = "Cache atteint";

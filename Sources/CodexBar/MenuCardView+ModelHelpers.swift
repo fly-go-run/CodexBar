@@ -297,8 +297,9 @@ extension UsageMenuCardView.Model {
                 current.points.count == candidate.points.count &&
                 current.quotaWindows.count == candidate.quotaWindows.count &&
                 current.detailLines.count == candidate.detailLines.count &&
-                current.tokenSpeed?.rows.count == candidate.tokenSpeed?.rows.count &&
+                current.tokenSpeed?.detailLayout == candidate.tokenSpeed?.detailLayout &&
                 (current.chartCaption == nil) == (candidate.chartCaption == nil) &&
+                current.costStrip?.map(\.title) == candidate.costStrip?.map(\.title) &&
                 zip(current.kpis, candidate.kpis).allSatisfy {
                     $0.title == $1.title && $0.emphasis == $1.emphasis && ($0.detail == nil) == ($1.detail == nil)
                 } &&
@@ -697,23 +698,29 @@ extension UsageMenuCardView.Model {
         namedWindow: NamedRateWindow,
         input: Input) -> String?
     {
-        self.resetText(
+        if input.provider == .antigravity,
+           namedWindow.window.resetsAt == nil,
+           self.isAntigravityQuotaSummaryWindow(namedWindow)
+        {
+            return self.antigravityQuotaSummaryResetText(namedWindow.window.resetDescription)
+        }
+        return self.resetText(
             for: namedWindow.window,
             style: input.resetTimeDisplayStyle,
             now: input.now)
     }
 
-    private static func extraRateWindowPaceDetail(
+    static func extraRateWindowPaceDetail(
         provider: UsageProvider,
         window: RateWindow,
         input: Input) -> PaceDetail?
     {
         if let detail = resetWindowPaceDetail(window: window, input: input) { return detail }
-        // Provider-specific by design: extra-window pacing covers Codex and Claude 7-day extras.
+        // Provider-specific by design: extra-window pacing covers Codex, Claude, and Antigravity 7-day extras.
         if provider == .claude, window.windowMinutes != 10080 {
             return nil
         }
-        guard provider == .codex || provider == .claude else {
+        guard provider == .codex || provider == .claude || provider == .antigravity else {
             return nil
         }
         switch window.windowMinutes {

@@ -215,6 +215,7 @@ public struct ProviderUsagePresentation: Sendable {
     public typealias CostPresenter = @Sendable (_ snapshot: UsageSnapshot) -> ProviderCostPresentation
     public typealias CreditResolver = @Sendable (_ credits: CreditsSnapshot) -> Double?
     public typealias IconWindowResolver = @Sendable (ProviderIconWindowContext) -> ProviderUsageWindowPair
+    public typealias SemanticWindowResolver = @Sendable (_ snapshot: UsageSnapshot) -> ProviderSemanticWindows
     public typealias MenuBarWindowResolver = @Sendable (
         ProviderMenuBarWindowContext) -> ProviderMenuBarWindowResolution
     public typealias PlanUtilizationSeriesResolver = @Sendable (
@@ -227,6 +228,7 @@ public struct ProviderUsagePresentation: Sendable {
     private let costPresenter: CostPresenter
     private let creditResolver: CreditResolver?
     private let iconWindowResolver: IconWindowResolver
+    private let semanticWindowResolver: SemanticWindowResolver
     private let menuBarWindowResolver: MenuBarWindowResolver
     private let planUtilizationSeriesResolver: PlanUtilizationSeriesResolver
     private let planUtilizationSeriesNormalizer: PlanUtilizationSeriesNormalizer
@@ -250,6 +252,7 @@ public struct ProviderUsagePresentation: Sendable {
             ProviderUsageWindowPair(primary: context.snapshot.primary, secondary: context.snapshot.secondary)
         },
         iconDecorations: ProviderIconDecorations = [],
+        semanticWindowResolver: @escaping SemanticWindowResolver = Self.standardSemanticWindows,
         reservesMissingSecondaryIconLane: Bool = false,
         menuBarBalanceUsesPrepaidCost: Bool = false,
         automaticSelectionPrioritizesExhaustedWindow: Bool = true,
@@ -265,6 +268,7 @@ public struct ProviderUsagePresentation: Sendable {
         self.costPresenter = costPresenter
         self.creditResolver = creditResolver
         self.iconWindowResolver = iconWindowResolver
+        self.semanticWindowResolver = semanticWindowResolver
         self.iconDecorations = iconDecorations
         self.reservesMissingSecondaryIconLane = reservesMissingSecondaryIconLane
         self.menuBarBalanceUsesPrepaidCost = menuBarBalanceUsesPrepaidCost
@@ -310,7 +314,7 @@ public struct ProviderUsagePresentation: Sendable {
     }
 
     public func semanticWindows(snapshot: UsageSnapshot) -> ProviderSemanticWindows {
-        Self.standardSemanticWindows(snapshot: snapshot)
+        self.semanticWindowResolver(snapshot)
     }
 
     public func menuBarWindow(context: ProviderMenuBarWindowContext) -> ProviderMenuBarWindowResolution {
