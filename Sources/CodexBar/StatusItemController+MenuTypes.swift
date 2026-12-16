@@ -44,7 +44,9 @@ struct OverviewMenuCardRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if self.usesFullCard {
+            if let lead = self.model.overviewLeadMetric {
+                OverviewProviderSummaryView(model: self.model, lead: lead, width: self.width)
+            } else if self.usesFullCard {
                 UsageMenuCardView(model: self.model, width: self.width)
             } else {
                 UsageMenuCardHeaderSectionView(

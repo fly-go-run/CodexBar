@@ -37,6 +37,7 @@ extension StatusItemController {
     static let usageHistoryChartID = "usageHistoryChart"
     static let storageBreakdownID = "storageBreakdown"
     static let statusComponentsID = "statusComponents"
+    static let overviewDetailID = "overviewDetail"
 
     func shortcut(for action: MenuDescriptor.MenuAction) -> (key: String, modifiers: NSEvent.ModifierFlags)? {
         switch action {
@@ -171,6 +172,11 @@ extension StatusItemController {
         if self.openMenus.isEmpty {
             self.cancelMergedSwitcherSiblingWarmup()
             self.resetClaudeSwapAccountInspection()
+            // The overview is the menu's home: a provider opened from it is a detour for that visit only.
+            if menu === self.mergedMenu, !self.settings.mergedMenuLastSelectedWasOverview {
+                self.settings.mergedMenuLastSelectedWasOverview = true
+                self.lastMergedSwitcherSelection = .overview
+            }
         }
         self.resetCompactAccountMenuExpansionStateIfIdle()
     }
@@ -612,6 +618,7 @@ extension StatusItemController {
                     additional: [
                         UsageMenuCardView.Model.heightFingerprintField("storage", storageText),
                         "layout=\(self.settings.mergedOverviewLayout.rawValue)",
+                        "lead=\(row.model.overviewLeadMetric?.id ?? "-")",
                     ]),
                 submenu: submenu,
                 containsInteractiveControls: row.model.containsInteractiveControls,

@@ -194,6 +194,8 @@ struct UsageMenuCardView: View {
         let tokenUsage: TokenUsageSection?
         let placeholder: String?
         let progressColor: Color
+        /// Output speed and first-token wait per model, for the overview row's chips and its detail submenu.
+        var tokenSpeed: TokenSpeedSummary?
     }
 
     let model: Model
@@ -1015,7 +1017,7 @@ extension UsageMenuCardView.Model {
         let placeholder = Self.placeholder(input: input)
         let providerDetails = Self.visibleProviderDetails(input: input)
 
-        return UsageMenuCardView.Model(
+        var model = UsageMenuCardView.Model(
             provider: input.provider,
             providerName: input.metadata.displayName,
             email: redacted.email,
@@ -1051,6 +1053,8 @@ extension UsageMenuCardView.Model {
             tokenUsage: tokenUsage,
             placeholder: placeholder,
             progressColor: Self.progressColor(for: input.provider))
+        model.tokenSpeed = Self.tokenSpeedSummary(input.tokenOutputSpeed)
+        return model
     }
 
     private static func resolvedProviderCost(input: Input) -> ProviderCostSnapshot? {

@@ -79,7 +79,10 @@ struct MenuCardRedesignProofTests {
         samples += [97.0, 94, 101, 99, 96, 98, 103, 95].enumerated().map { index, rate in
             sample("claude-sonnet-4-5", rate: rate, hoursAgo: Double(index) * 1.7 + 0.1, tokens: 500)
         }
-        let speed = TokenOutputSpeedSnapshot(samples: samples, now: now)
+        let requests = samples.map {
+            TokenOutputSpeedRequest(model: $0.model, completedAt: $0.completedAt, firstTokenSeconds: 0.8)
+        }
+        let speed = TokenOutputSpeedSnapshot(samples: samples, requests: requests, now: now)
 
         return try UsageMenuCardView.Model.make(.init(
             provider: .claude,
@@ -293,6 +296,41 @@ struct MenuCardRedesignProofTests {
         let output = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let renderer = ImageRenderer(content: view.frame(width: 310))
+        renderer.scale = 2
+        let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: output.appendingPathComponent("\(name).png"))
+    }
+
+    @Test
+    func `renders the synthetic overview row and its hover detail`() throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_MENU_CARD_PROOF"] else { return }
+        try CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") {
+            let model = try Self.model()
+            for scheme in [ColorScheme.light, .dark] {
+                let suffix = scheme == .dark ? "dark" : "light"
+                try Self.write(
+                    OverviewMenuCardRowView(model: model, storageText: nil, width: 310),
+                    scheme: scheme, name: "overview-row-\(suffix)", directory: directory)
+                try Self.write(
+                    OverviewProviderDetailView(model: model, width: 310),
+                    scheme: scheme, name: "overview-detail-\(suffix)", directory: directory)
+            }
+        }
+    }
+
+    private static func write(
+        _ content: some View,
+        scheme: ColorScheme,
+        name: String,
+        directory: String) throws
+    {
+        let output = URL(fileURLWithPath: directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let view = content
+            .environment(\.colorScheme, scheme)
+            .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.97))
+        let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         let bitmap = try NSBitmapImageRep(cgImage: #require(renderer.cgImage))
         let png = try #require(bitmap.representation(using: .png, properties: [:]))

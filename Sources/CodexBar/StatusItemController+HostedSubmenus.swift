@@ -62,6 +62,7 @@ extension StatusItemController {
             Self.usageHistoryChartID,
             Self.storageBreakdownID,
             Self.statusComponentsID,
+            Self.overviewDetailID,
         ]
         return menu.items.contains { item in
             guard let id = item.representedObject as? String else { return false }
@@ -145,6 +146,14 @@ extension StatusItemController {
             } else {
                 false
             }
+        case Self.overviewDetailID:
+            if let providerRawValue = placeholder.toolTip,
+               let provider = UsageProvider(rawValue: providerRawValue)
+            {
+                self.appendOverviewDetailItem(to: menu, provider: provider, width: width)
+            } else {
+                false
+            }
         default:
             false
         }
@@ -205,6 +214,12 @@ extension StatusItemController {
         case Self.statusComponentsID:
             if let provider = identity.provider {
                 self.appendStatusComponentsItem(to: menu, provider: provider, width: width)
+            } else {
+                false
+            }
+        case Self.overviewDetailID:
+            if let provider = identity.provider {
+                self.appendOverviewDetailItem(to: menu, provider: provider, width: width)
             } else {
                 false
             }
@@ -279,6 +294,8 @@ extension StatusItemController {
             .text(identity.provider.map(self.storageBreakdownRenderSignature(for:)) ?? "missing-provider")
         case Self.statusComponentsID:
             .text(identity.provider.map(self.statusComponentsRenderSignature(for:)) ?? "missing-provider")
+        case Self.overviewDetailID:
+            .text(identity.provider.map(self.overviewDetailRenderSignature(for:)) ?? "missing-provider")
         default:
             .text("unknown")
         }

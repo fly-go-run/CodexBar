@@ -20,8 +20,11 @@ extension StatusItemController {
         return providerIDs.contains(fallbackProviderID) ? fallbackProviderID : providerIDs.first ?? fallbackProviderID
     }
 
-    func includesOverviewTab(enabledProviders _: [UsageProvider]) -> Bool {
-        false
+    func includesOverviewTab(enabledProviders: [UsageProvider]) -> Bool {
+        enabledProviders.count > 1 &&
+            !self.settings.resolvedMergedOverviewProviders(
+                activeProviders: enabledProviders,
+                maxVisibleProviders: SettingsStore.mergedOverviewProviderLimit).isEmpty
     }
 
     func resolvedSwitcherSelection(
