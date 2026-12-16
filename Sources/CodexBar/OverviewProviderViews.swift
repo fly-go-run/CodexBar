@@ -9,7 +9,7 @@ extension UsageMenuCardView.Model {
     }
 }
 
-/// Output speed and first-token wait of the provider's busiest model, as two gray chips beside its name.
+/// Output speed and first-token wait of the provider's busiest model, as chips beside its name.
 struct OverviewSpeedChips: View {
     let row: TokenSpeedSummary.Row
     @Environment(\.menuItemHighlighted) private var isHighlighted
@@ -76,9 +76,7 @@ struct OverviewProviderSummaryView: View {
     }
 }
 
-/// Hover detail of an overview row: every quota of the provider, then each model's speed. The usage section
-/// already lists the speeds when the provider has an inline cost dashboard; only providers without one get
-/// them added here.
+/// Hover detail of an overview row: every quota of the provider, then each model's speed.
 struct OverviewProviderDetailView: View {
     let model: UsageMenuCardView.Model
     let width: CGFloat
@@ -90,6 +88,7 @@ struct OverviewProviderDetailView: View {
                 layoutModel: self.model,
                 bottomPadding: 10,
                 width: self.width)
+            // The inline cost dashboard already lists the speeds; add them only for providers without one.
             if self.model.inlineUsageDashboard?.tokenSpeed == nil, let speed = self.model.tokenSpeed {
                 Divider()
                     .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
