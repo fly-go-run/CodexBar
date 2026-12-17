@@ -1431,3 +1431,12 @@
 "Gemini Models" = "Gemini 모델";
 "Claude and GPT" = "Claude 및 GPT";
 "Cache hit" = "캐시 적중";
+
+"All local sessions" = "모든 로컬 세션";
+"Profile sessions" = "프로필 세션";
+"Sessions created by this account" = "이 계정에서 만든 세션";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "다시 시작한 세션은 처음 만든 계정에 집계됩니다. 만든 계정이 없는 세션은 제외됩니다.";
+"Performance" = "성능";
+"Current account" = "현재 계정";
+"Current profile" = "현재 프로필";
+"Estimated cost" = "예상 비용";

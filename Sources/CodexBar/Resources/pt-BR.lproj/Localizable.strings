@@ -1463,3 +1463,12 @@
 "Gemini Models" = "Modelos Gemini";
 "Claude and GPT" = "Claude e GPT";
 "Cache hit" = "Acertos de cache";
+
+"All local sessions" = "Todas as sessões locais";
+"Profile sessions" = "Sessões do perfil";
+"Sessions created by this account" = "Sessões criadas por esta conta";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "As sessões retomadas continuam atribuídas ao criador original. Sessões sem criador são excluídas.";
+"Performance" = "Desempenho";
+"Current account" = "Conta atual";
+"Current profile" = "Perfil atual";
+"Estimated cost" = "Custo estimado";

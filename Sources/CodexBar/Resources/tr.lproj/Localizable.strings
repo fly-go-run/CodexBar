@@ -1466,3 +1466,12 @@
 "Gemini Models" = "Gemini Modelleri";
 "Claude and GPT" = "Claude ve GPT";
 "Cache hit" = "Önbellek isabeti";
+
+"All local sessions" = "Tüm yerel oturumlar";
+"Profile sessions" = "Profil oturumları";
+"Sessions created by this account" = "Bu hesabın oluşturduğu oturumlar";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "Sürdürülen oturumlar ilk oluşturan hesaba aittir. Oluşturanı bilinmeyen oturumlar hariç tutulur.";
+"Performance" = "Performans";
+"Current account" = "Geçerli hesap";
+"Current profile" = "Geçerli profil";
+"Estimated cost" = "Tahmini maliyet";

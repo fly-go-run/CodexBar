@@ -353,7 +353,7 @@ extension CostUsageScanner {
         updated.codexCostCacheComplete = true
         // Deduplicated copies drop presentation metadata but retain the leaf's pricing eligibility.
         updated.codexSession = usage.codexSession?.hasCreatorAccount.map {
-            CostUsageCodexSessionMetadata(hasCreatorAccount: $0)
+            CostUsageCodexSessionMetadata(hasCreatorAccount: $0, creator: usage.codexSession?.creator)
         }
         updated.claudeRows = nil
         updated.codexReadRetryBufferPresence = nil

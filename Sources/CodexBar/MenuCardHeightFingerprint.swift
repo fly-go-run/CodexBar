@@ -175,6 +175,7 @@ extension LimitResetCreditsPresentation {
 extension InlineUsageDashboardModel {
     fileprivate var heightFingerprint: String {
         MenuCardHeightFingerprint.join([
+            MenuCardHeightFingerprint.field("codexScope", self.codexScope?.title),
             MenuCardHeightFingerprint.field("accessibility", self.accessibilityLabel),
             MenuCardHeightFingerprint.field("chartTitle", self.chartTitle),
             self.valueStyle.heightFingerprint,

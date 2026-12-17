@@ -1462,3 +1462,12 @@
 "Gemini Models" = "Gemini-modellen";
 "Claude and GPT" = "Claude en GPT";
 "Cache hit" = "Cachetreffers";
+
+"All local sessions" = "Alle lokale sessies";
+"Profile sessions" = "Profielsessies";
+"Sessions created by this account" = "Gemaakt door dit account";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "Hervatte sessies blijven bij het oorspronkelijke account. Sessies zonder maker tellen niet mee.";
+"Performance" = "Prestaties";
+"Current account" = "Huidig account";
+"Current profile" = "Huidig profiel";
+"Estimated cost" = "Geschatte kosten";

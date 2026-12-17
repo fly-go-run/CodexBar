@@ -824,7 +824,7 @@ extension InlineCostHistoryDashboardLabelTests {
     }
 
     @Test
-    func `antigravity uses compact cost strip without duplicating request lines and localizes 30d`() throws {
+    func `antigravity uses the shared cost summary and localizes 30d`() throws {
         let now = Date(timeIntervalSince1970: 1_784_116_800)
         let metadata = try #require(ProviderDefaults.metadata[.antigravity])
         let tokenSnapshot = CostUsageTokenSnapshot(
@@ -873,20 +873,17 @@ extension InlineCostHistoryDashboardLabelTests {
 
         let zh = try makeDashboard(language: "zh-Hans")
         let zhStrip = try #require(zh.costStrip)
-        #expect(zhStrip.map(\.title) == ["今日", "近 30 天", "Token"])
-        #expect(zhStrip.map(\.value) == ["$0.00", "$2.80", "4.3M"])
-        #expect(zhStrip[1].detail == "4.3M token · 32 请求")
-        #expect(zhStrip[2].detail == "32 次请求")
-        #expect(zh.kpis.map(\.title) == ["今日", "30 天", "近 30 天 token 用量", "请求"])
+        #expect(zhStrip.map(\.title) == ["今日", "近 30 天"])
+        #expect(zhStrip.map(\.value) == ["$0.00", "$2.80"])
+        #expect(zhStrip.map(\.detail) == ["0 tokens", "4.3M tokens"])
         #expect(zh.detailLines.isEmpty)
         #expect(zh.chartHelp?.contains("部分本地历史") == true)
 
         let en = try makeDashboard(language: "en")
         let enStrip = try #require(en.costStrip)
-        #expect(enStrip.map(\.title) == ["Today", "Last 30 days", "Tokens"])
-        #expect(enStrip.map(\.value) == ["$0.00", "$2.80", "4.3M"])
-        #expect(enStrip[1].detail == "4.3M tokens · 32 requests")
-        #expect(enStrip[2].detail == "32 requests")
+        #expect(enStrip.map(\.title) == ["Today", "Last 30 days"])
+        #expect(enStrip.map(\.value) == ["$0.00", "$2.80"])
+        #expect(enStrip.map(\.detail) == ["0 tokens", "4.3M tokens"])
         #expect(en.detailLines.isEmpty)
         #expect(en.chartHelp?.contains("Partial local history") == true)
     }

@@ -4,6 +4,7 @@ import Foundation
 private struct CodexCostCatchUpContext {
     let token: UUID
     let codexHomePath: String?
+    let creator: CodexSessionCreator?
     let historyDays: Int
     let scopeSignature: String
     let providerConfigRevision: UInt64
@@ -47,6 +48,7 @@ extension UsageStore {
         let context = CodexCostCatchUpContext(
             token: token,
             codexHomePath: scope.codexHomePath,
+            creator: scope.creator,
             historyDays: self.settings.costUsageHistoryDays,
             scopeSignature: scopeSignature,
             providerConfigRevision: self.settings.providerConfigRevision(for: .codex),
@@ -247,6 +249,7 @@ extension UsageStore {
             await self.costUsageFetcher.loadCachedCodexTokenSnapshotResult(
                 now: now,
                 codexHomePath: context.codexHomePath,
+                codexCreator: context.creator,
                 historyDays: context.historyDays,
                 calendar: self.settings.costUsageBucketCalendar,
                 requireCompleteHistory: true,

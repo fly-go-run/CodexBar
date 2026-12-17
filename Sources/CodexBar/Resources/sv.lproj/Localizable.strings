@@ -1462,3 +1462,12 @@
 "Gemini Models" = "Gemini-modeller";
 "Claude and GPT" = "Claude och GPT";
 "Cache hit" = "Cacheträffar";
+
+"All local sessions" = "Alla lokala sessioner";
+"Profile sessions" = "Profilsessioner";
+"Sessions created by this account" = "Skapade av det här kontot";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "Återupptagna sessioner räknas till det ursprungliga kontot. Sessioner utan skapare räknas inte.";
+"Performance" = "Prestanda";
+"Current account" = "Aktuellt konto";
+"Current profile" = "Aktuell profil";
+"Estimated cost" = "Beräknad kostnad";

@@ -3411,6 +3411,7 @@ enum CostUsageScanner {
         /// Codex records the ChatGPT account that created the thread; API-key sign-in has none.
         /// Optional so persisted replay buffers from earlier parsers still decode.
         var hasCreatorAccount: Bool?
+        var creator: CodexSessionCreator?
     }
 
     struct CodexTurnContextMetadata: Codable, Equatable {
@@ -3913,6 +3914,7 @@ enum CostUsageScanner {
             payload?["id"], obj["id"], payload?["session_id"], payload?["sessionId"],
             obj["session_id"], obj["sessionId"],
         ].compactMap { $0 as? String }.first { !$0.isEmpty }
+        let creator = CodexSessionCreator(accountID: payload?["creator_account_id"] as? String)
         return CodexSessionMetadata(
             sessionId: sessionId,
             forkedFromId: Self.codexForkParentId(from: payload),
@@ -3922,8 +3924,8 @@ enum CostUsageScanner {
             subagentHistoryStartOrdinal: (payload?["subagent_history_start_ordinal"] as? NSNumber)?.intValue,
             historyBaseThreadId: Self.codexHistoryBaseThreadId(from: payload),
             requestSessionID: payload?["session_id"] as? String,
-            hasCreatorAccount: (payload?["creator_account_id"] as? String)
-                .map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false)
+            hasCreatorAccount: creator != nil,
+            creator: creator)
     }
 
     private static func parseCodexSessionMetadata(
@@ -4559,6 +4561,7 @@ enum CostUsageScanner {
             // Only the leaf decides; Codex never updates the creator account on resume. Incremental parses
             // start past the leaf and leave this nil, so merging keeps the cached leaf value.
             codexSession.hasCreatorAccount = metadata.hasCreatorAccount
+            codexSession.creator = metadata.creator
             observeTimestamp(metadata.forkTimestamp)
             observeCwd(metadata.projectPath)
             isSubagentThread = metadata.isSubagentThread

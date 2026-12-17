@@ -317,7 +317,8 @@ extension StatusItemController {
             hidePersonalInfo: self.settings.hidePersonalInfo,
             displayCurrencyCode: displayConversion.currencyCode,
             displayCostMultiplier: displayConversion.multiplier,
-            tokenSpeed: self.tokenSpeedForCostHistorySubmenu(provider: provider)))
+            tokenSpeed: self.tokenSpeedForCostHistorySubmenu(provider: provider),
+            codexScope: self.store.codexCostScope(for: provider)))
     }
 
     /// Every model's output speed, not just the ones the card lists.
@@ -473,9 +474,11 @@ extension StatusItemController {
             projects: provider == .codex ? tokenSnapshot.projects : [],
             sessions: provider == .codex ? tokenSnapshot.sessions : [],
             tokenSpeed: self.tokenSpeedForCostHistorySubmenu(provider: provider),
+            codexScope: self.store.codexCostScope(for: provider),
             hidePersonalInfo: self.settings.hidePersonalInfo,
             width: width)
-        let hosting = MenuHostingView(rootView: chartView.codexBarLocalized())
+        let hosting = MenuHostingView(rootView: chartView.codexBarLocalized()
+            .environment(\.providerMenuChartSettings, self.settings))
         let scrollView = CostHistoryMenuScrollView(
             hosting: hosting,
             width: width,

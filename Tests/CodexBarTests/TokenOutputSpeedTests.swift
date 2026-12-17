@@ -863,6 +863,35 @@ struct TokenOutputSpeedIncrementalTests {
     }
 
     @Test
+    func `speed samples follow the leaf creator even when the same home is scanned again`() throws {
+        let root = try Self.makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        let sessions = root.appendingPathComponent("sessions/2026", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        for id in ["first", "second", ""] {
+            let headers: [[String: Any]] = [
+                ["type": "session_meta", "payload": ["creator_account_id": id]],
+                ["type": "session_meta", "payload": ["creator_account_id": "parent"]],
+            ]
+            let data = try Data(Self.lines(headers + Self.codexEntries(now)).joined())
+            try data.write(to: sessions.appendingPathComponent("rollout-\(id).jsonl"))
+        }
+        let scanner = TokenOutputSpeedScanner()
+        func count(_ id: String?) throws -> Int? {
+            try scanner.snapshot(
+                provider: .codex,
+                codexHomePath: root.path,
+                codexCreator: CodexSessionCreator(accountID: id),
+                now: now)?.models.first?.requestCount
+        }
+        #expect(try count("first") == 3)
+        #expect(try count("second") == 3)
+        #expect(try count("parent") == nil)
+        #expect(try count(nil) == 9)
+    }
+
+    @Test
     func `appended codex lines scan to the same result as one full scan`() throws {
         let root = try Self.makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

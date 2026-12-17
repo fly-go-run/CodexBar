@@ -408,6 +408,8 @@ struct ClaudePromptCache: Sendable {
 /// Incremental like `ClaudeSessionParser`: model, startedAt, outputStartedAt, completedAt and nextStartedAt
 /// carry across appended chunks.
 struct CodexSessionParser: Sendable {
+    private(set) var creator: CodexSessionCreator?
+    private var sawSessionHeader = false
     private(set) var samples: [TokenOutputSpeedSample] = []
     /// Every request that reported its tokens, timed or not.
     private(set) var allRequests: [TokenOutputSpeedRequest] = []
@@ -436,6 +438,14 @@ struct CodexSessionParser: Sendable {
         }
         guard fields.hasPayloadObject, let type = fields.type else { return }
         switch type {
+        case "session_meta":
+            // Only the first (leaf) header owns the file. A fork may replay parent headers.
+            guard !self.sawSessionHeader else { return }
+            self.sawSessionHeader = true
+            guard !truncated, let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let payload = object["payload"] as? [String: Any] else { return }
+            self.creator = CodexSessionCreator(accountID: payload["creator_account_id"] as? String)
+            return
         case "turn_context", "response_item":
             break
         case "event_msg":

@@ -1467,3 +1467,12 @@
 "Gemini Models" = "รุ่น Gemini";
 "Claude and GPT" = "Claude และ GPT";
 "Cache hit" = "แคชฮิต";
+
+"All local sessions" = "เซสชันในเครื่องทั้งหมด";
+"Profile sessions" = "เซสชันของโปรไฟล์";
+"Sessions created by this account" = "เซสชันที่สร้างด้วยบัญชีนี้";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "เซสชันที่กลับมาทำต่อจะนับรวมในบัญชีเดิมที่สร้างไว้ ไม่นับเซสชันที่ไม่ทราบผู้สร้าง";
+"Performance" = "ประสิทธิภาพ";
+"Current account" = "บัญชีปัจจุบัน";
+"Current profile" = "โปรไฟล์ปัจจุบัน";
+"Estimated cost" = "ค่าใช้จ่ายโดยประมาณ";

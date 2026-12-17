@@ -1439,3 +1439,12 @@
 "Gemini Models" = "Gemini 模型";
 "Claude and GPT" = "Claude 和 GPT";
 "Cache hit" = "快取命中";
+
+"All local sessions" = "本機所有帳號";
+"Profile sessions" = "目前設定檔的工作階段";
+"Sessions created by this account" = "此帳號建立的工作階段";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "依建立帳號統計，切換帳號後繼續使用仍歸原帳號。未標明建立帳號的工作階段不列入。";
+"Performance" = "效能";
+"Current account" = "目前帳號";
+"Current profile" = "目前設定檔";
+"Estimated cost" = "費用估算";

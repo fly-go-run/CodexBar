@@ -323,7 +323,7 @@ struct CostUsageCodexRetryBufferPresence: Codable, Equatable, Sendable {
 
 struct CostUsageFileUsage: Codable, Equatable {
     /// Increment for native parser corrections; older or absent revisions use bounded reparsing.
-    static let currentCodexParserRevision = 13
+    static let currentCodexParserRevision = 14
 
     var mtimeUnixMs: Int64
     var size: Int64
@@ -411,6 +411,7 @@ struct CostUsageCodexSessionMetadata: Codable, Equatable {
     var latestActivityUnixMs: Int64?
     /// Whether the leaf `session_meta` named a ChatGPT creator account. `nil` means not yet parsed.
     var hasCreatorAccount: Bool?
+    var creator: CodexSessionCreator?
 
     var isEmpty: Bool {
         self.sessionId == nil && self.forkedFromId == nil && self.cwd == nil && self.title == nil
@@ -425,7 +426,8 @@ struct CostUsageCodexSessionMetadata: Codable, Equatable {
             title: newer.title ?? self.title,
             startedAtUnixMs: [self.startedAtUnixMs, newer.startedAtUnixMs].compactMap(\.self).min(),
             latestActivityUnixMs: [self.latestActivityUnixMs, newer.latestActivityUnixMs].compactMap(\.self).max(),
-            hasCreatorAccount: newer.hasCreatorAccount ?? self.hasCreatorAccount)
+            hasCreatorAccount: newer.hasCreatorAccount ?? self.hasCreatorAccount,
+            creator: newer.hasCreatorAccount == nil ? self.creator : newer.creator)
     }
 }
 

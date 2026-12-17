@@ -1110,7 +1110,7 @@
 "Import Preferences…" = "导入首选项...";
 "LOCAL SNAPSHOT" = "本地用量快照";
 "LOCAL · AGGREGATE ONLY" = "本地生成 · 仅含汇总数据";
-"Local session cost estimates" = "本地会话成本估算";
+"Local session cost estimates" = "汇总本机全部账号的会话费用";
 "Managed Codex account data is unavailable." = "托管 Codex 帐户数据不可用。";
 "Managed Codex login in progress…" = "正在登录托管 Codex 账户…";
 "Managed account storage unavailable" = "托管帐户存储不可用";
@@ -1438,3 +1438,12 @@
 "Gemini Models" = "Gemini 模型";
 "Claude and GPT" = "Claude 和 GPT";
 "Cache hit" = "缓存命中";
+
+"Sessions created by this account" = "当前账号创建的会话";
+"Profile sessions" = "当前配置目录的会话";
+"All local sessions" = "本机全部账号";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "按创建账号统计，切换账号后续写仍归原账号。未标明创建账号的会话不计入。";
+"Performance" = "性能";
+"Current account" = "当前账号";
+"Current profile" = "当前配置";
+"Estimated cost" = "费用估算";

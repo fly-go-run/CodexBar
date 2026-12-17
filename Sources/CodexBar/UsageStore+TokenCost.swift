@@ -43,6 +43,7 @@ extension UsageStore {
         force: Bool,
         now: Date,
         codexHomePath: String?,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int,
         reportContext: CostUsageReportContext = .regular) async throws -> CostUsageTokenSnapshot
     {
@@ -63,6 +64,7 @@ extension UsageStore {
                     now: now,
                     forceRefresh: force,
                     codexHomePath: codexHomePath,
+                    codexCreator: codexCreator,
                     historyDays: historyDays,
                     allowPricingRefresh: allowPricingRefresh,
                     bypassScannerDebounce: true,
@@ -225,6 +227,7 @@ extension UsageStore {
                 await self.costUsageFetcher.loadCachedCodexTokenSnapshotResult(
                     now: now,
                     codexHomePath: scope.codexHomePath,
+                    codexCreator: scope.creator,
                     historyDays: historyDays,
                     calendar: self.settings.costUsageBucketCalendar,
                     environment: self.environmentBase)
@@ -280,7 +283,7 @@ extension UsageStore {
         return provider == .codex && self.codexCostCatchUpActivity?.phase == .indexing
     }
 
-    func tokenCostScope(for provider: UsageProvider) -> (codexHomePath: String?, signature: String) {
+    func tokenCostHome(for provider: UsageProvider) -> (codexHomePath: String?, signature: String) {
         guard provider == .codex else {
             return (nil, provider.rawValue)
         }

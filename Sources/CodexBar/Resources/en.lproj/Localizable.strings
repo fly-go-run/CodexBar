@@ -1469,3 +1469,12 @@
 "Gemini Models" = "Gemini Models";
 "Claude and GPT" = "Claude and GPT";
 "Cache hit" = "Cache hit";
+
+"Sessions created by this account" = "Sessions created by this account";
+"Profile sessions" = "Profile sessions";
+"All local sessions" = "All local sessions";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "Resumed sessions stay with their creator. Sessions without a creator are excluded.";
+"Performance" = "Performance";
+"Current account" = "Current account";
+"Current profile" = "Current profile";
+"Estimated cost" = "Estimated cost";

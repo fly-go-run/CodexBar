@@ -69,22 +69,24 @@ extension StatusItemController {
         {
             self.addStackedCodexMenuCards(display, to: menu, context: context)
         }
-        self.addAccountAgnosticCostMenuSection(to: menu, context: context)
+        self.addCodexCostMenuSection(to: menu, context: context)
     }
 
-    func addAccountAgnosticCostMenuSection(to menu: NSMenu, context: MenuCardContext) {
+    func addCodexCostMenuSection(to menu: NSMenu, context: MenuCardContext) {
         let provider = context.currentProvider
-        guard self.store.tokenCostIsAccountAgnostic(for: provider),
+        guard let costScope = self.store.codexCostScope(for: provider),
               let model = self.menuCardModel(for: provider),
               model.inlineUsageDashboard != nil || model.tokenUsage != nil
         else { return }
         if menu.items.last?.isSeparatorItem != true {
             menu.addItem(.separator())
         }
-        let scope = NSMenuItem(title: L("This Mac"), action: nil, keyEquivalent: "")
-        scope.isEnabled = false
-        scope.representedObject = "sharedCodexCostScope"
-        menu.addItem(scope)
+        if model.inlineUsageDashboard == nil {
+            let scope = NSMenuItem(title: costScope.title, action: nil, keyEquivalent: "")
+            scope.isEnabled = false
+            scope.representedObject = "sharedCodexCostScope"
+            menu.addItem(scope)
+        }
         if let dashboard = model.inlineUsageDashboard {
             menu.addItem(self.makeMenuCardItem(
                 InlineUsageDashboardContent(model: dashboard)

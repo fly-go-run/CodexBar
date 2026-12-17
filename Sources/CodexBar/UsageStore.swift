@@ -1329,6 +1329,7 @@ extension UsageStore {
                 force: force,
                 now: now,
                 codexHomePath: costScope.codexHomePath,
+                codexCreator: costScope.creator,
                 historyDays: historyDays)
             try self.commitTokenUsageResult(snapshot, context: refreshContext)
         } catch {

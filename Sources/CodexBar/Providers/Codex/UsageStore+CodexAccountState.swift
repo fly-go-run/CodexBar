@@ -31,8 +31,12 @@ struct CodexAccountScopedRefreshGuard: Equatable {
 @MainActor
 extension UsageStore {
     func accountScopedTokenSnapshot(for provider: UsageProvider) -> CostUsageTokenSnapshot? {
-        guard provider == .codex, !self.settings.codexLocalSessionCostLedgerEnabled else {
-            return self.tokenSnapshotPublications[provider.instanceID]?.snapshot
+        guard provider == .codex else { return self.tokenSnapshotPublications[provider.instanceID]?.snapshot }
+        if self.settings.codexLocalSessionCostLedgerEnabled {
+            // The local ledger survives login changes, but never reuse a creator-filtered publication as its total.
+            let publication = self.tokenSnapshotPublications[.codex]
+            return publication?.scopeSignature == self.tokenSnapshotScopeSignature(for: provider)
+                ? publication?.snapshot : nil
         }
         return self.tokenSnapshotForCurrentProviderConfig(for: provider)?.snapshot
     }

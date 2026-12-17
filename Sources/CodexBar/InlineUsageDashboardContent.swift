@@ -74,12 +74,18 @@ struct InlineUsageDashboardModel: Equatable {
     /// When set, the card shows these figures as one compact row instead of the KPI grid and the mini chart:
     /// the full chart is one hover away in the card's submenu. Each `detail` becomes the figure's hover help.
     var costStrip: [KPI]?
+    var codexScope: CodexCostScope?
 }
 
 extension UsageMenuCardView.Model {
     static func inlineUsageDashboard(input: Input) -> InlineUsageDashboardModel? {
         guard var model = self.resolveInlineUsageDashboard(input: input) else { return nil }
         model.barColor = Self.inlineDashboardBarColor(for: input.provider)
+        model.codexScope = input.codexCostScope
+        if model.currencyCode != nil, input.codexCostScope == nil || !input.tokenCostMenuSectionEnabled {
+            model.tokenSpeed = Self.tokenSpeedSummary(input.tokenOutputSpeed)
+            model.tokenSpeed?.cacheHitPeriodLabel = input.tokenSnapshot.flatMap(Self.cacheHitPeriodLabel)
+        }
         return model
     }
 
@@ -138,7 +144,8 @@ extension UsageMenuCardView.Model {
         {
             observations.append(.init(capturedAt: capturedAt, resetsAt: resetAt))
         }
-        let quotaWeeks = Self.showsQuotaWeekCost(for: input.provider) && historyDays >= 7
+        let includeWindows = input.codexCostScope == nil || input.codexCostScope == .creator
+        let quotaWeeks = includeWindows && Self.showsQuotaWeekCost(for: input.provider) && historyDays >= 7
             ? snapshot.quotaWeekSummaries(
                 resetAt: CostUsageTokenSnapshot.quotaWeekReset(from: weeklyWindow),
                 windowMinutes: weeklyWindow?.windowMinutes,
@@ -266,10 +273,7 @@ extension UsageMenuCardView.Model {
         let weekCostTitle = L("Current window")
         let weekTokenTitle = L("%@ tokens", L("Current window"))
         let providerName = ProviderDefaults.metadata[input.provider]?.displayName ?? input.provider.rawValue
-        let accessibilityLabel = L(
-            "%@: %@",
-            providerName,
-            accessibilityCostLabel)
+        let accessibilityLabel = L("%@: %@", providerName, accessibilityCostLabel)
         let todayKPI = InlineUsageDashboardModel.KPI(
             title: usesLatestPrimary ? L("Latest") : L("Today"),
             value: (primaryCostUSD.map(convertedString) ?? "—") + primarySuffix,
@@ -290,7 +294,18 @@ extension UsageMenuCardView.Model {
         var kpis: [InlineUsageDashboardModel.KPI]
         var chartCaption: String?
         var costStrip: [InlineUsageDashboardModel.KPI]?
-        if quota.insertsKPIs, let latestTokensKPI = trailingKPIs.first {
+        if input.codexCostScope != nil || input.provider == .antigravity {
+            kpis = Self.costSummaryStrip(
+                today: todayKPI,
+                todayTokens: snapshot.sessionTokens,
+                primarySuffix: primarySuffix,
+                quota: quota,
+                period: historyDays != 1 || snapshot.historyLabel != nil ? period : nil,
+                historyCost: historyCostKPI.value,
+                historyTokens: tokenHistoryKPI.value,
+                historyRequests: snapshot.last30DaysTokens == nil ? snapshot.last30DaysRequests : nil)
+            costStrip = kpis
+        } else if quota.insertsKPIs, let latestTokensKPI = trailingKPIs.first {
             // Two headline numbers; token counts ride underneath, the 30d totals caption the chart.
             var today = todayKPI
             today.detail = L("menu_tokens_short", latestTokensKPI.value)
@@ -317,15 +332,6 @@ extension UsageMenuCardView.Model {
                 kpis.append(tokenHistoryKPI)
                 kpis.append(contentsOf: trailingKPIs)
             }
-            if input.provider == .antigravity {
-                costStrip = Self.antigravityCostStrip(
-                    todayKPI: todayKPI,
-                    historyCostKPI: historyCostKPI,
-                    tokenHistoryKPI: tokenHistoryKPI,
-                    period: period,
-                    historyDays: historyDays,
-                    snapshot: snapshot)
-            }
         }
         let details = Self.costHistoryDetailLines(
             input: input,
@@ -344,11 +350,41 @@ extension UsageMenuCardView.Model {
         model.chartCaption = chartCaption
         model.costStrip = costStrip
         model.chartHelp = helpLines.joined(separator: "\n")
-        model.tokenSpeed = Self.tokenSpeedSummary(input.tokenOutputSpeed)
-        model.tokenSpeed?.cacheHitPeriodLabel = Self.cacheHitPeriodLabel(snapshot)
         model.currencyCode = displayCurrencyCode
         model.chartTitle = L("Daily spend · %@", period)
         return model
+    }
+
+    /// Today, the current quota window and the history period, each with its token count underneath.
+    private static func costSummaryStrip(
+        today: InlineUsageDashboardModel.KPI,
+        todayTokens: Int?,
+        primarySuffix: String,
+        quota: CostHistoryQuotaPresentation,
+        period: String?,
+        historyCost: String,
+        historyTokens: String,
+        historyRequests: Int?) -> [InlineUsageDashboardModel.KPI]
+    {
+        var today = today
+        today.detail = L("menu_tokens_short", todayTokens.map(UsageFormatter.tokenCountString) ?? "—") + primarySuffix
+        var items = [today]
+        if quota.insertsKPIs || quota.relabelsHistory {
+            items.append(.init(
+                title: L("Current window"),
+                value: quota.costValue,
+                emphasis: true,
+                detail: L("menu_tokens_short", quota.tokenValue)))
+        }
+        if let period, !quota.relabelsHistory {
+            items.append(.init(
+                title: period,
+                value: historyCost,
+                emphasis: false,
+                detail: historyRequests.map { L("token_speed_requests", UsageFormatter.tokenCountString($0)) }
+                    ?? L("menu_tokens_short", historyTokens)))
+        }
+        return items
     }
 
     private static func redeemedWeeklyResetInstants(from snapshot: UsageSnapshot?) -> [Date] {
@@ -470,53 +506,6 @@ extension UsageMenuCardView.Model {
             kpis: kpis,
             points: points,
             detailLines: details)
-    }
-
-    private static func antigravityCostStrip(
-        todayKPI: InlineUsageDashboardModel.KPI,
-        historyCostKPI: InlineUsageDashboardModel.KPI,
-        tokenHistoryKPI: InlineUsageDashboardModel.KPI,
-        period: String,
-        historyDays: Int,
-        snapshot: CostUsageTokenSnapshot) -> [InlineUsageDashboardModel.KPI]
-    {
-        var today = todayKPI
-        if let sessionTokens = snapshot.sessionTokens {
-            today.detail = L("menu_tokens_short", UsageFormatter.tokenCountString(sessionTokens))
-        }
-        var items = [today]
-        let tokensText = snapshot.last30DaysTokens.map(UsageFormatter.tokenCountString)
-        let requestsText = snapshot.last30DaysRequests.map(UsageFormatter.tokenCountString)
-        let periodDetail: String? = switch (tokensText, requestsText) {
-        case let (tokens?, requests?):
-            String(format: L("%@ tokens · %@ requests"), tokens, requests)
-        case let (tokens?, nil):
-            L("menu_tokens_short", tokens)
-        case let (nil, requests?):
-            L("token_speed_requests", requests)
-        case (nil, nil):
-            nil
-        }
-        if historyDays != 1 || snapshot.historyLabel != nil {
-            items.append(.init(
-                title: period,
-                value: historyCostKPI.value,
-                emphasis: false,
-                detail: periodDetail))
-        }
-        if snapshot.last30DaysTokens != nil {
-            items.append(.init(
-                title: L("Tokens"),
-                value: tokenHistoryKPI.value,
-                emphasis: false,
-                detail: requestsText.map { L("token_speed_requests", $0) }))
-        } else if let requestsText {
-            items.append(.init(
-                title: L("Requests"),
-                value: requestsText,
-                emphasis: false))
-        }
-        return items
     }
 
     private static func costHistoryTrailingKPIs(
@@ -680,17 +669,22 @@ struct InlineUsageDashboardContent: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Speed is what gets checked most while working, so it leads; spend is a glance below it.
+        VStack(alignment: .leading, spacing: self.model.costStrip == nil ? 14 : 9) {
+            // Spend sits right under the quota rows it explains, in the same block for every provider.
+            if let strip = self.model.costStrip {
+                CostSummaryView(
+                    items: strip,
+                    scope: self.model.codexScope,
+                    notes: self.model.detailLines,
+                    help: self.model.chartHelp,
+                    tint: self.model.barColor ?? .secondary)
+            }
             if let tokenSpeed = self.model.tokenSpeed {
                 InlineTokenSpeedRow(summary: tokenSpeed)
-                    .padding(.top, self.followsQuotaRows ? 8 : 0)
+                    .padding(.top, self.followsQuotaRows && self.model.costStrip == nil ? 8 : 0)
                     .padding(.bottom, 6)
             }
-            if let costStrip = self.model.costStrip {
-                self.costStripRow(costStrip)
-                    .padding(.top, self.followsQuotaRows && self.model.tokenSpeed == nil ? 8 : 0)
-            } else {
+            if self.model.costStrip == nil {
                 self.kpis
                 if self.showsChart, !self.model.points.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -709,35 +703,11 @@ struct InlineUsageDashboardContent: View {
                     .help(self.model.chartHelp ?? "")
                 }
             }
-            if !self.model.detailLines.isEmpty {
+            if self.model.costStrip == nil, !self.model.detailLines.isEmpty {
                 self.detailLines
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func costStripRow(_ items: [InlineUsageDashboardModel.KPI]) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title)
-                        .font(.caption)
-                        .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
-                        .lineLimit(1)
-                    // Regular weight: spend is a glance here, the speed numbers above carry the weight.
-                    Text(item.value)
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(MenuHighlightStyle.primary(self.isHighlighted))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help([item.detail, self.model.chartHelp].compactMap { $0?.isEmpty == false ? $0 : nil }
-                    .joined(separator: "\n"))
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var kpis: some View {

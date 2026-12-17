@@ -259,7 +259,9 @@ struct UsageMenuCardView: View {
                 let hasUsage = liveModel.hasUsageContent
                 let hasCredits = liveModel.creditsText != nil
                 let hasProviderCost = liveModel.providerCost != nil
-                let hasCost = liveModel.tokenUsage != nil || hasProviderCost
+                // The dashboard's cost summary already carries these figures.
+                let tokenDetails = liveModel.inlineUsageDashboard?.costStrip == nil ? liveModel.tokenUsage : nil
+                let hasCost = tokenDetails != nil || hasProviderCost
 
                 VStack(alignment: .leading, spacing: 12) {
                     if hasUsage, !liveModel.creditsOnlyInlineUsageDashboard {
@@ -268,7 +270,9 @@ struct UsageMenuCardView: View {
                             layoutModel: self.layoutModel ?? self.model,
                             showBottomDivider: false)
                     }
-                    if hasUsage, !liveModel.creditsOnlyInlineUsageDashboard, hasCredits || hasCost {
+                    if hasUsage, !liveModel.creditsOnlyInlineUsageDashboard, hasCredits || hasCost,
+                       liveModel.inlineUsageDashboard?.costStrip == nil
+                    {
                         Divider()
                     }
                     if let credits = liveModel.creditsText {
@@ -292,10 +296,10 @@ struct UsageMenuCardView: View {
                             section: providerCost,
                             progressColor: liveModel.progressColor)
                     }
-                    if hasProviderCost, liveModel.tokenUsage != nil {
+                    if hasProviderCost, tokenDetails != nil {
                         Divider()
                     }
-                    if let tokenUsage = liveModel.tokenUsage {
+                    if let tokenUsage = tokenDetails {
                         TokenUsageSectionContent(
                             provider: liveModel.provider,
                             tokenUsage: tokenUsage,
@@ -862,10 +866,9 @@ private struct CreditsBarContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L("Credits"))
-                .font(.body)
-                .fontWeight(.medium)
             if self.showsProgress, let progressPercent {
+                Text(L("Credits"))
+                    .font(.body.weight(.medium))
                 UsageProgressBar(
                     percent: min(100, max(0, progressPercent)),
                     tint: self.progressColor,
@@ -882,8 +885,13 @@ private struct CreditsBarContent: View {
                     }
                 }
             } else {
-                Text(self.creditsText)
-                    .font(.caption)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L("Credits")).font(.body.weight(.medium))
+                    Spacer(minLength: 6)
+                    Text(self.creditsText)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
+                }
             }
             if let hintText, !hintText.isEmpty {
                 Text(hintText)
@@ -1042,7 +1050,8 @@ extension UsageMenuCardView.Model {
             inlineUsageDashboard: inlineUsageDashboard,
             creditsText: creditsText,
             creditsRemaining: input.credits?.displayRemaining,
-            creditsShowProgress: input.credits?.hasWorkspaceBalance != true,
+            creditsShowProgress: input.credits?.hasWorkspaceBalance != true &&
+                (input.credits?.codexCreditLimit != nil || input.credits?.displayRemaining != 0),
             creditsProgressPercent: creditsProgressPercent,
             creditsScaleText: creditsScaleText,
             creditsHintText: codexCreditLimitDetail ?? redacted.creditsHintText,

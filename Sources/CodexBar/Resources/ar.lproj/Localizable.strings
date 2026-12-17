@@ -1465,3 +1465,12 @@
 "Gemini Models" = "نماذج Gemini";
 "Claude and GPT" = "Claude وGPT";
 "Cache hit" = "إصابات ذاكرة التخزين المؤقت";
+
+"All local sessions" = "كل الجلسات المحلية";
+"Profile sessions" = "جلسات الملف الشخصي";
+"Sessions created by this account" = "الجلسات التي أنشأها هذا الحساب";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "تبقى الجلسات المستأنفة منسوبة إلى منشئها. تُستبعد الجلسات التي لا يُعرف منشئها.";
+"Performance" = "الأداء";
+"Current account" = "الحساب الحالي";
+"Current profile" = "الملف الشخصي الحالي";
+"Estimated cost" = "التكلفة التقديرية";

@@ -1465,3 +1465,12 @@
 "Gemini Models" = "مدل های Gemini";
 "Claude and GPT" = "Claude و GPT";
 "Cache hit" = "برخورد حافظه نهان";
+
+"All local sessions" = "همهٔ نشست‌های محلی";
+"Profile sessions" = "نشست‌های نمایه";
+"Sessions created by this account" = "نشست‌های ساخته‌شده با این حساب";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "نشست‌های ازسرگرفته‌شده به حساب سازنده تعلق دارند. نشست‌های بدون سازنده لحاظ نمی‌شوند.";
+"Performance" = "عملکرد";
+"Current account" = "حساب فعلی";
+"Current profile" = "نمایهٔ فعلی";
+"Estimated cost" = "هزینهٔ تخمینی";

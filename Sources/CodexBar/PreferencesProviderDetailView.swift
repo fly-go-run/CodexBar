@@ -154,11 +154,11 @@ struct ProviderDetailView<SupplementaryContent: View>: View {
                     Section {
                         ProviderTokenUsageInlineView(provider: self.provider, tokenUsage: tokenUsage)
                     } header: {
-                        Text(L(self.store.settings.codexLocalSessionCostLedgerEnabled ? "This Mac" : "Local usage"))
+                        Text(self.store.codexCostScope(for: self.provider)?.title ?? L("Local usage"))
                     } footer: {
-                        SettingsSectionFooter(L(self.store.settings.codexLocalSessionCostLedgerEnabled
-                                ? "Local usage is shared across accounts on this Mac."
-                                : "Local usage comes from the current Codex profile."))
+                        if let scope = self.store.codexCostScope(for: self.provider) {
+                            SettingsSectionFooter(scope.explanation)
+                        }
                     }
                 }
                 if let diagnostic = self.openAIWebDiagnostic {

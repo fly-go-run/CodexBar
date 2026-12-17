@@ -630,5 +630,3 @@ extension StatusMenuTests {
         #expect(submenu.items.first?.isEnabled == true)
     }
 }
-
-

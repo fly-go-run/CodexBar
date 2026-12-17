@@ -47,6 +47,20 @@ struct CostUsageStoreReadView: Sendable {
         Self(cache: CostUsageScanner.codexCache(self.cache, scopedTo: roots), purpose: self.purpose)
     }
 
+    /// Derive every projection from the same files. Never persist this subset or reuse
+    /// the whole directory's pre-scan totals for a single creator.
+    func scoped(to creator: CodexSessionCreator?) -> Self {
+        guard let creator else { return self }
+        var filtered = self.cache
+        filtered.files = filtered.files.filter { $0.value.codexSession?.creator == creator }
+        filtered.days = [:]
+        filtered.codexPreviousReport = nil
+        for usage in filtered.files.values {
+            CostUsageScanner.applyFileDays(cache: &filtered, fileDays: usage.days, sign: 1)
+        }
+        return Self(cache: filtered, purpose: self.purpose)
+    }
+
     func windowExpandsCache(_ range: CostUsageScanner.CostUsageDayRange) -> Bool {
         CostUsageScanner.requestedWindowExpandsCache(range: range, cache: self.cache)
     }

@@ -1464,3 +1464,12 @@
 "Gemini Models" = "Model Gemini";
 "Claude and GPT" = "Claude và GPT";
 "Cache hit" = "Trúng bộ nhớ đệm";
+
+"All local sessions" = "Tất cả phiên cục bộ";
+"Profile sessions" = "Phiên của hồ sơ";
+"Sessions created by this account" = "Phiên do tài khoản này tạo";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "Phiên tiếp tục vẫn được tính cho tài khoản tạo ban đầu. Không tính phiên thiếu thông tin người tạo.";
+"Performance" = "Hiệu suất";
+"Current account" = "Tài khoản hiện tại";
+"Current profile" = "Hồ sơ hiện tại";
+"Estimated cost" = "Chi phí ước tính";

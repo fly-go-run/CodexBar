@@ -229,7 +229,8 @@ public struct TokenOutputSpeedSnapshot: Sendable, Equatable {
             let periods = Dictionary(grouping: modelItems) {
                 Int(now.timeIntervalSince($0[keyPath: completedAt]) / Self.recentPeriodSeconds)
             }
-            return periods.keys.sorted().prefix(Self.recentPeriodCount).reversed().compactMap { periods[$0].flatMap(value) }
+            return periods.keys.sorted().prefix(Self.recentPeriodCount).reversed()
+                .compactMap { periods[$0].flatMap(value) }
         }
     }
 }
@@ -300,6 +301,7 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
     public func snapshot(
         provider: UsageProvider,
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         claudeProjectsRoots: [URL]? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = Date(),
@@ -333,6 +335,7 @@ public final class TokenOutputSpeedScanner: @unchecked Sendable {
         for file in files {
             try Task.checkCancellation()
             let parser = try self.parsed(file, provider: provider)
+            if provider == .codex, let codexCreator, parser.codex.creator != codexCreator { continue }
             samples.append(contentsOf: parser.samples(for: provider))
             requests.append(contentsOf: parser.requests(for: provider))
         }

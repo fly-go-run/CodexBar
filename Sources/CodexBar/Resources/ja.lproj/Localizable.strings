@@ -1461,3 +1461,12 @@
 "Gemini Models" = "Geminiモデル";
 "Claude and GPT" = "Claude および GPT";
 "Cache hit" = "キャッシュヒット";
+
+"All local sessions" = "すべてのローカルセッション";
+"Profile sessions" = "プロファイルのセッション";
+"Sessions created by this account" = "このアカウントで作成したセッション";
+"Resumed sessions stay with their creator. Sessions without a creator are excluded." = "再開したセッションは作成時のアカウントに集計します。作成者が不明なものは除きます。";
+"Performance" = "パフォーマンス";
+"Current account" = "現在のアカウント";
+"Current profile" = "現在のプロファイル";
+"Estimated cost" = "推定費用";

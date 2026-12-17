@@ -92,12 +92,14 @@ public struct CostUsageFetcher: Sendable {
     package func loadCachedCodexTokenActivity(
         now: Date = Date(),
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         maximumDays: Int = 365,
         calendar: Calendar? = nil) async -> CostUsageTokenActivityCache?
     {
         await Self.loadCachedCodexTokenActivity(
             now: now,
             codexHomePath: codexHomePath,
+            codexCreator: codexCreator,
             maximumDays: maximumDays,
             scannerOptions: self.scannerOptions(calendar: calendar))
     }
@@ -105,6 +107,7 @@ public struct CostUsageFetcher: Sendable {
     package func loadCachedCodexTokenSnapshotResult(
         now: Date = Date(),
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         calendar: Calendar? = nil,
         requireCompleteHistory: Bool = false,
@@ -113,6 +116,7 @@ public struct CostUsageFetcher: Sendable {
         await Self.loadCachedCodexTokenSnapshotResult(
             now: now,
             codexHomePath: codexHomePath,
+            codexCreator: codexCreator,
             historyDays: historyDays,
             allowScopedCodexHome: requireCompleteHistory,
             requireCompleteHistory: requireCompleteHistory,
@@ -123,6 +127,7 @@ public struct CostUsageFetcher: Sendable {
     package func loadCachedCodexTokenSnapshotForScopedHome(
         now: Date = Date(),
         codexHomePath: String,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         includeProjectAndSessionBreakdowns: Bool = false,
         calendar: Calendar? = nil) async -> CostUsageTokenSnapshot?
@@ -130,6 +135,7 @@ public struct CostUsageFetcher: Sendable {
         await Self.loadCachedCodexTokenSnapshot(
             now: now,
             codexHomePath: codexHomePath,
+            codexCreator: codexCreator,
             historyDays: historyDays,
             allowScopedCodexHome: true,
             includeProjectAndSessionBreakdowns: includeProjectAndSessionBreakdowns,
@@ -142,6 +148,7 @@ public struct CostUsageFetcher: Sendable {
         now: Date = Date(),
         forceRefresh: Bool = false,
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         allowPricingRefresh: Bool = true,
         refreshPricingInBackground: Bool = true,
@@ -155,6 +162,7 @@ public struct CostUsageFetcher: Sendable {
             now: now,
             forceRefresh: forceRefresh,
             codexHomePath: codexHomePath,
+            codexCreator: codexCreator,
             historyDays: historyDays,
             allowPricingRefresh: allowPricingRefresh,
             refreshPricingInBackground: refreshPricingInBackground,
@@ -269,6 +277,7 @@ public struct CostUsageFetcher: Sendable {
         now: Date = Date(),
         forceRefresh: Bool = false,
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         allowPricingRefresh: Bool = true,
         refreshPricingInBackground: Bool = true,
@@ -337,6 +346,7 @@ public struct CostUsageFetcher: Sendable {
         let scanOptions = options
         let localScanOptions = LocalTokenScanOptions(
             scanOptions: scanOptions,
+            codexCreator: codexCreator,
             environment: environment,
             reportContext: reportContext)
         let scan = try await Self.loadLocalTokenScanResult(
@@ -361,6 +371,7 @@ public struct CostUsageFetcher: Sendable {
                 now: now,
                 forceRefresh: forceRefresh,
                 codexHomePath: codexHomePath,
+                codexCreator: codexCreator,
                 historyDays: historyDays,
                 allowPricingRefresh: allowPricingRefresh,
                 refreshPricingInBackground: false,
@@ -394,6 +405,7 @@ public struct CostUsageFetcher: Sendable {
 
     private struct LocalTokenScanOptions: Sendable {
         let scanOptions: CostUsageScanner.Options
+        let codexCreator: CodexSessionCreator?
         @ProcessEnvironment private(set) var environment: [String: String]
         let reportContext: CostUsageReportContext?
     }
@@ -430,13 +442,15 @@ public struct CostUsageFetcher: Sendable {
                 let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options.scanOptions)
                 let range = CostUsageScanner.CostUsageDayRange(
                     since: since, until: now, calendar: options.scanOptions.calendar)
-                let view = Self.codexReportView(options: options.scanOptions, range: range)
-                historyCoverageIsEstablished = view.historyCoverageIsEstablished(
+                let source = Self.codexReportView(
+                    options: options.scanOptions, range: range, creator: options.codexCreator)
+                let view = source.scoped(to: options.codexCreator)
+                historyCoverageIsEstablished = source.historyCoverageIsEstablished(
                     range: range,
                     rootsFingerprint: rootsFingerprint)
                 detailsAreComplete = historyCoverageIsEstablished &&
                     (view.days.isEmpty || view.projectMetadataVersion == CostUsageScanner.codexProjectMetadataVersion)
-                if !historyCoverageIsEstablished,
+                if options.codexCreator == nil, !historyCoverageIsEstablished,
                    let previous = view.previousReport(range: range, rootsFingerprint: rootsFingerprint)
                 {
                     staleSnapshotUpdatedAt = previous.updatedAt
@@ -562,12 +576,17 @@ public struct CostUsageFetcher: Sendable {
 
     private static func codexReportView(
         options: CostUsageScanner.Options,
-        range: CostUsageScanner.CostUsageDayRange) -> CostUsageStoreReadView
+        range: CostUsageScanner.CostUsageDayRange,
+        creator: CodexSessionCreator?) -> CostUsageStoreReadView
     {
         let roots = CostUsageScanner.codexSessionsRoots(options: options)
         let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
         // Keep a fallback detail read on the same validated connection.
         let store = CostUsageStore(cacheRoot: options.cacheRoot)
+        // Previous reports only contain all-account daily totals. A creator needs file rows even during catch-up.
+        if creator != nil {
+            return store.syncLoadCodexReadView(calendar: options.calendar, purpose: .report).scoped(to: roots)
+        }
         var view = store.syncLoadCodexReadView(calendar: options.calendar, purpose: .status).scoped(to: roots)
         if view.hasPendingScan {
             view = store.syncLoadCodexReadView(calendar: options.calendar, purpose: .activity).scoped(to: roots)
@@ -781,6 +800,7 @@ public struct CostUsageFetcher: Sendable {
     static func loadCachedCodexTokenSnapshot(
         now: Date = Date(),
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         allowScopedCodexHome: Bool = false,
         includeProjectAndSessionBreakdowns: Bool = true,
@@ -789,6 +809,7 @@ public struct CostUsageFetcher: Sendable {
         await self.loadCachedCodexTokenSnapshotResult(
             now: now,
             codexHomePath: codexHomePath,
+            codexCreator: codexCreator,
             historyDays: historyDays,
             allowScopedCodexHome: allowScopedCodexHome,
             includeProjectAndSessionBreakdowns: includeProjectAndSessionBreakdowns,
@@ -798,6 +819,7 @@ public struct CostUsageFetcher: Sendable {
     static func loadCachedCodexTokenActivity(
         now: Date = Date(),
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         maximumDays: Int = 365,
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil) async
         -> CostUsageTokenActivityCache?
@@ -830,12 +852,13 @@ public struct CostUsageFetcher: Sendable {
             let coverageSince = max(cachedSince, requestedRange.scanSinceKey)
             let coverageUntil = min(cachedUntil, requestedRange.scanUntilKey)
             guard coverageSince <= coverageUntil else { return nil }
-            let daily = cache.days.keys
+            let scoped = cache.scoped(to: codexCreator)
+            let daily = scoped.days.keys
                 .filter { $0 >= coverageSince && $0 <= coverageUntil }
                 .sorted()
                 .map { day -> CostUsageDailyReport.Entry in
                     var total = 0
-                    for (model, packed) in cache.days[day, default: [:]] {
+                    for (model, packed) in scoped.days[day, default: [:]] {
                         guard CodexSubscriptionModel.countsTowardSubscription(modelName: model) else {
                             continue
                         }
@@ -863,6 +886,7 @@ public struct CostUsageFetcher: Sendable {
     static func loadCachedCodexTokenSnapshotResult(
         now: Date = Date(),
         codexHomePath: String? = nil,
+        codexCreator: CodexSessionCreator? = nil,
         historyDays: Int = 30,
         allowScopedCodexHome: Bool = false,
         includeProjectAndSessionBreakdowns: Bool = true,
@@ -892,7 +916,8 @@ public struct CostUsageFetcher: Sendable {
                 calendar: options.calendar)
             let roots = CostUsageScanner.codexSessionsRoots(options: options)
             let rootsFingerprint = CostUsageScanner.codexRootsFingerprint(options: options)
-            let cache = Self.codexReportView(options: options, range: range)
+            let source = Self.codexReportView(options: options, range: range, creator: codexCreator)
+            let cache = source.scoped(to: codexCreator)
             var reports: [CostUsageDailyReport] = []
             var projects: [CostUsageProjectBreakdown] = []
             var sessions: [CostUsageSessionBreakdown] = []
@@ -901,13 +926,13 @@ public struct CostUsageFetcher: Sendable {
             var nativeScanAt: Date?
             var scanTimes: [Date] = []
             var staleSnapshotUpdatedAt: Date?
-            let nativeHistoryCoverageIsEstablished = cache.historyCoverageIsEstablished(
+            let nativeHistoryCoverageIsEstablished = source.historyCoverageIsEstablished(
                 range: range,
                 rootsFingerprint: rootsFingerprint)
             // Final catch-up publication must not fall back to the report from before a new pending scan.
             guard !requireCompleteHistory || nativeHistoryCoverageIsEstablished else { return nil }
 
-            if !nativeHistoryCoverageIsEstablished,
+            if codexCreator == nil, !nativeHistoryCoverageIsEstablished,
                let previous = cache.previousReport(
                    range: range,
                    rootsFingerprint: rootsFingerprint)

@@ -8,10 +8,7 @@ extension UsageStore {
     static let tokenOutputSpeedMinInterval: TimeInterval = 30
 
     /// What a speed scan reads from: results are only valid for the scope that was active when they ran.
-    struct TokenOutputSpeedScope: Equatable, Sendable {
-        let codexHomePath: String?
-        let signature: String
-    }
+    typealias TokenOutputSpeedScope = TokenCostScope
 
     /// Per-provider scan bookkeeping.
     struct TokenOutputSpeedScheduleState {
@@ -51,7 +48,7 @@ extension UsageStore {
     private func tokenOutputSpeedScope(for provider: UsageProvider) -> TokenOutputSpeedScope {
         let scope = self.tokenCostScope(for: provider)
         let codexHomePath = self._test_tokenOutputSpeedCodexHomePath?(provider) ?? scope.codexHomePath
-        return TokenOutputSpeedScope(codexHomePath: codexHomePath, signature: scope.signature)
+        return TokenOutputSpeedScope(codexHomePath: codexHomePath, signature: scope.signature, creator: scope.creator)
     }
 
     private func runTokenOutputSpeedScans(for provider: UsageProvider, firstRequestAt: Date) async {
@@ -109,7 +106,8 @@ extension UsageStore {
         }
         let codexHomePath = scope.codexHomePath
         let scan = Task.detached(priority: .utility) {
-            try TokenOutputSpeedScanner.shared.snapshot(provider: provider, codexHomePath: codexHomePath)
+            try TokenOutputSpeedScanner.shared.snapshot(
+                provider: provider, codexHomePath: codexHomePath, codexCreator: scope.creator)
         }
         return await withTaskCancellationHandler {
             await scan.result

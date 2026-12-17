@@ -117,6 +117,7 @@ actor CostUsageStore {
         parserHash: CodexParserHash.value)
     static let cacheGeneration = "sqlite:\(CostUsageStore.schemaVersion)"
     static let compatiblePredecessorParserHashes: Set<String> = [
+        "a4105618d77f27fe", // Revision 14 reparses the leaf creator for account-filtered reports.
         "bee29988ce6aa46f", // Resolving the sessions root through CodexHomeScope leaves native Codex parsing unchanged.
         "fa0706ab181d3e33", // Moving the timestamp parser into ISO8601DateParser leaves native Codex parsing unchanged.
         "850e297ebe305f0a", // Kimi alias and OpenCode route pricing removal leaves Codex subscription rows unchanged.

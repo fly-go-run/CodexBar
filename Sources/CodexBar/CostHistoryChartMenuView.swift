@@ -78,6 +78,9 @@ struct CostHistoryChartMenuView: View {
     private let projects: [CostUsageProjectBreakdown]
     private let sessions: [CostUsageSessionBreakdown]
     private let tokenSpeed: TokenSpeedSummary?
+    private let codexScope: CodexCostScope?
+    @Environment(\.locale) private var locale
+    @State private var selectedSection: DetailSection = .daily
     private let hidePersonalInfo: Bool
     private let width: CGFloat
     private let onMetricChanged: (@MainActor (ChartMetric) -> Void)?
@@ -96,6 +99,7 @@ struct CostHistoryChartMenuView: View {
         projects: [CostUsageProjectBreakdown] = [],
         sessions: [CostUsageSessionBreakdown] = [],
         tokenSpeed: TokenSpeedSummary? = nil,
+        codexScope: CodexCostScope? = nil,
         hidePersonalInfo: Bool,
         width: CGFloat,
         onMetricChanged: (@MainActor (ChartMetric) -> Void)? = nil)
@@ -110,6 +114,7 @@ struct CostHistoryChartMenuView: View {
         self.projects = projects
         self.sessions = sessions
         self.tokenSpeed = tokenSpeed
+        self.codexScope = codexScope
         self.hidePersonalInfo = hidePersonalInfo
         self.width = width
         self.onMetricChanged = onMetricChanged
@@ -121,7 +126,11 @@ struct CostHistoryChartMenuView: View {
         let activeMetric = availableMetrics.contains(self.metric)
             ? self.metric
             : Self.defaultMetric(provider: self.provider, daily: self.daily)
-        let model = Self.makeModel(provider: self.provider, daily: self.daily, metric: activeMetric)
+        let model = Self.makeModel(
+            provider: self.provider,
+            daily: self.daily,
+            metric: activeMetric,
+            compactRows: self.codexScope != nil)
         let showsHistoryRefreshing = Self.showsHistoryRefreshing(
             provider: self.provider,
             metric: activeMetric,
@@ -131,6 +140,8 @@ struct CostHistoryChartMenuView: View {
         let incompleteCount = CostUsageIncompleteRequests.sum(self.daily.map(\.incompleteRequestCount))
         let tokenValues = model.points.compactMap(\.totalTokens)
         let accessibilityTokens = tokenValues.isEmpty ? nil : CheckedSum.integers(tokenValues)
+        let selectedID = selectedDateKey.flatMap { model.pointsByDateKey[$0]?.id }
+        let axisColor = Color(nsColor: self.codexScope == nil ? .tertiaryLabelColor : .secondaryLabelColor)
         VStack(alignment: .leading, spacing: Self.outerSpacing) {
             if model.points.isEmpty {
                 Text(L("No data available"))
@@ -139,10 +150,27 @@ struct CostHistoryChartMenuView: View {
                     .accessibilityLabel(L("No data available"))
             } else {
                 // Keep hoverable content below AppKit's native top auto-scroll gutter.
-                Color.clear
-                    .frame(height: Self.metricPickerHeight)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if let scope = self.codexScope {
+                    CodexCostScopeHeader(scope: scope, title: self.windowLabel)
+                        .frame(height: Self.metricPickerHeight)
+                    HStack(spacing: 6) {
+                        if showsHistoryRefreshing {
+                            Text(L("Refreshing")).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            self.codexTotal(
+                                metric: activeMetric,
+                                tokens: accessibilityTokens,
+                                incomplete: incompleteCount)
+                        }
+                        Spacer(minLength: 0)
+                        self.metricPicker(availableMetrics)
+                    }
+                    .frame(height: 26)
+                } else {
+                    Color.clear.frame(height: Self.metricPickerHeight)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
 
                 Chart {
                     ForEach(model.points) { point in
@@ -152,7 +180,8 @@ struct CostHistoryChartMenuView: View {
                                 x: .value(L("Day"), point.date, unit: .day),
                                 y: .value(activeMetric.title, point.value),
                                 width: .ratio(ChartBarHoverSelection.barWidthRatio))
-                                .foregroundStyle(model.barColor)
+                                .foregroundStyle(model.barColor.opacity(
+                                    self.codexScope == nil || point.id == selectedID ? 1 : 0.55))
                         }
                         if point.incompleteRequestCount > 0 {
                             PointMark(
@@ -166,7 +195,7 @@ struct CostHistoryChartMenuView: View {
                                     .yAxisString(point.value, metric: activeMetric) : "—")
                         }
                     }
-                    if let peak = Self.peakPoint(model: model) {
+                    if self.codexScope == nil, let peak = Self.peakPoint(model: model) {
                         let capStart = max(peak.value - Self.capHeight(maxValue: model.maxValue), 0)
                         BarMark(
                             x: .value(L("Day"), peak.date, unit: .day),
@@ -181,20 +210,21 @@ struct CostHistoryChartMenuView: View {
                         position: .leading,
                         values: Self.yAxisTickValues(maxValue: model.maxValue, metric: activeMetric))
                     { value in
-                        AxisGridLine().foregroundStyle(Color.clear)
+                        AxisGridLine()
+                            .foregroundStyle(self.codexScope == nil ? Color.clear : Color.primary.opacity(0.08))
                         AxisTick().foregroundStyle(Color.clear)
                         AxisValueLabel(centered: false) {
                             if let raw = value.as(Double.self) {
                                 Text(self.yAxisString(raw, metric: activeMetric))
                                     .font(.caption2)
-                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                                    .foregroundStyle(axisColor)
                                     .padding(.leading, 4)
                             }
                         }
                     }
                 }
                 .chartXAxis {
-                    AxisMarks(values: model.axisDates) { value in
+                    AxisMarks(values: self.codexScope == nil ? model.axisDates : []) { value in
                         AxisGridLine().foregroundStyle(Color.clear)
                         AxisTick().foregroundStyle(Color.clear)
                         if let date = value.as(Date.self) {
@@ -206,7 +236,7 @@ struct CostHistoryChartMenuView: View {
                     }
                 }
                 .chartLegend(.hidden)
-                .frame(height: Self.chartHeight)
+                .frame(height: self.codexScope == nil ? Self.chartHeight : Self.chartHeight - Self.dateRangeHeight)
                 .accessibilityLabel(activeMetric == .tokens ? L("Token activity") : L("Cost history chart"))
                 .accessibilityValue(
                     (activeMetric == .tokens
@@ -216,6 +246,9 @@ struct CostHistoryChartMenuView: View {
                 .chartOverlay { proxy in
                     GeometryReader { geo in
                         ZStack(alignment: .topLeading) {
+                            if self.codexScope != nil, let anchor = proxy.plotFrame {
+                                self.codexDateRange(model.axisDates, plot: geo[anchor])
+                            }
                             if let rect = self.selectionBandRect(model: model, proxy: proxy, geo: geo) {
                                 Rectangle()
                                     .fill(Self.selectionBandColor)
@@ -231,8 +264,9 @@ struct CostHistoryChartMenuView: View {
                         }
                     }
                 }
+                .padding(.bottom, self.codexScope == nil ? 0 : Self.dateRangeHeight)
 
-                if availableMetrics.count > 1 || showsHistoryRefreshing {
+                if self.codexScope == nil, availableMetrics.count > 1 || showsHistoryRefreshing {
                     HStack {
                         if showsHistoryRefreshing {
                             Text(L("Refreshing"))
@@ -241,173 +275,56 @@ struct CostHistoryChartMenuView: View {
                                 .accessibilityLabel(L("Refreshing"))
                         }
                         Spacer(minLength: 0)
-                        if availableMetrics.count > 1 {
-                            Picker(L("Display mode"), selection: self.$metric) {
-                                ForEach(availableMetrics, id: \.self) { metric in
-                                    Text(metric.title).tag(metric)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .controlSize(.small)
-                            .labelsHidden()
-                            .frame(width: Self.metricPickerWidth, height: Self.metricPickerHeight, alignment: .trailing)
-                            .accessibilityLabel(L("Display mode"))
-                        }
+                        self.metricPicker(availableMetrics)
                     }
                     .frame(height: Self.metricPickerHeight)
                 }
 
-                let detail = self.detailContent(selectedDateKey: selectedDateKey, model: model)
-                VStack(alignment: .leading, spacing: Self.detailSpacing) {
-                    Text(detail.primary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
-                    if model.detailViewportRowCount > 0 {
-                        ScrollView(.vertical) {
-                            VStack(alignment: .leading, spacing: Self.detailSpacing) {
-                                ForEach(detail.rows) { row in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Rectangle()
-                                            .fill(row.accentColor)
-                                            .frame(
-                                                width: 2,
-                                                height: Self.accentHeight(
-                                                    for: row,
-                                                    rowHeight: model.detailRowHeight))
-                                            .padding(.top, 1)
-
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(row.title)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                                .truncationMode(.tail)
-                                                .frame(height: Self.detailTitleLineHeight, alignment: .leading)
-                                            if let subtitle = row.subtitle {
-                                                Text(subtitle)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                    .frame(
-                                                        height: Self.detailSubtitleLineHeight,
-                                                        alignment: .leading)
-                                            }
-                                            if let modeSubtitle = row.modeSubtitle {
-                                                Text(modeSubtitle)
-                                                    .font(.caption2)
-                                                    .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                    .frame(
-                                                        height: Self.detailSubtitleLineHeight,
-                                                        alignment: .leading)
-                                            }
-                                        }
-                                    }
-                                    .frame(height: model.detailRowHeight, alignment: .leading)
-                                }
-                            }
-                        }
-                        .scrollIndicators(
-                            Self.detailRowsNeedScrolling(itemCount: detail.rows.count) ? .visible : .hidden)
-                        .frame(
-                            height: Self.detailRowsViewportHeight(
-                                rowCount: model.detailViewportRowCount,
-                                rowHeight: model.detailRowHeight),
-                            alignment: .topLeading)
-                        .id(selectedDateKey)
-
-                        if model.hasDetailOverflow {
-                            Text(Self.detailOverflowHint(itemCount: detail.rows.count) ?? " ")
-                                .font(.caption2)
-                                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                .frame(height: Self.detailHintHeight, alignment: .leading)
-                                .accessibilityHidden(!Self.detailRowsNeedScrolling(itemCount: detail.rows.count))
-                        }
-                    }
+                if self.codexScope != nil, self.sections.count > 1 {
+                    self.codexDetails(model: model, date: selectedDateKey)
+                } else {
+                    self.dailyDetails(model: model, selectedDateKey: selectedDateKey)
                 }
-                .frame(
-                    height: Self.detailBlockHeight(
-                        rowCount: model.detailViewportRowCount,
-                        hasOverflow: model.hasDetailOverflow,
-                        rowHeight: model.detailRowHeight),
-                    alignment: .topLeading)
             }
 
             if self.totalCostUSD != nil || incompleteCount > 0 {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(String(
-                        format: incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
-                        self.windowLabel,
-                        self.totalCostUSD.map(self.costString) ?? "—")
-                        + UsageFormatter.incompleteUsageSuffix(incompleteCount))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
+                    if self.codexScope == nil || incompleteCount > 0 || showsHistoryRefreshing || model.points.isEmpty {
+                        Text(String(
+                            format: incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
+                            self.windowLabel,
+                            self.totalCostUSD.map(self.costString) ?? "—")
+                            + UsageFormatter.incompleteUsageSuffix(incompleteCount))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
+                    }
                     if let disclaimer = UsageFormatter.incompleteUsageNote(incompleteCount)
                         ?? Self.estimateDisclaimer(provider: self.provider)
                     {
                         Text(disclaimer)
                             .help(disclaimer)
                             .font(.caption2)
-                            .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                            .foregroundStyle(axisColor)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                 }
             }
 
-            if let tokenSpeed = self.tokenSpeed {
+            if self.codexScope == nil, let tokenSpeed = self.tokenSpeed {
                 CostHistoryTokenSpeedSection(summary: tokenSpeed)
                     .padding(.top, Self.tokenSpeedTopPadding)
             }
 
-            if !self.projects.isEmpty {
-                VStack(alignment: .leading, spacing: Self.projectRowSpacing) {
-                    Text(L("Projects"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
-                    ForEach(
-                        Array(self.projects.prefix(Self.maxVisibleProjectRows).enumerated()),
-                        id: \.element.projectRowID)
-                    { index, project in
-                        let visibleSources = Self.visibleProjectSources(project)
-                        VStack(alignment: .leading, spacing: Self.projectSourceSpacing) {
-                            self.projectParentRow(project, ordinal: index + 1)
-                            if !visibleSources.isEmpty {
-                                ForEach(
-                                    Array(visibleSources.prefix(Self.maxVisibleProjectSourceRows).enumerated()),
-                                    id: \.element.sourceRowID)
-                                { sourceIndex, source in
-                                    self.projectSourceRow(source, ordinal: sourceIndex + 1)
-                                }
-                                let hiddenSourceCount = visibleSources.count - Self.maxVisibleProjectSourceRows
-                                if hiddenSourceCount > 0 {
-                                    Text(L("+ %d more", hiddenSourceCount))
-                                        .font(.caption2)
-                                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-                                        .lineLimit(1)
-                                        .padding(.leading, Self.projectSourceIndent)
-                                        .frame(height: Self.projectMoreRowHeight, alignment: .leading)
-                                }
-                            }
-                        }
-                        .frame(height: Self.projectEntryHeight(project), alignment: .topLeading)
-                    }
-                }
-                .frame(height: Self.projectBlockHeight(projects: self.projects), alignment: .topLeading)
+            if self.codexScope == nil, !self.projects.isEmpty {
+                self.projectsBlock
             }
 
-            if !self.sessions.isEmpty {
-                self.sessionsBlock
+            if self.codexScope == nil, !self.sessions.isEmpty {
+                self.sessionsBlock()
             }
         }
         .padding(.horizontal, 16)
@@ -416,6 +333,261 @@ struct CostHistoryChartMenuView: View {
         .onChange(of: activeMetric) { _, newMetric in
             self.onMetricChanged?(newMetric)
         }
+    }
+
+    private func codexTotal(metric: ChartMetric, tokens: Int?, incomplete: Int) -> some View {
+        let value = metric == .tokens ? tokens.map(UsageFormatter.tokenCountString) :
+            self.totalCostUSD.map(self.costString)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text((value ?? "—") + UsageFormatter.incompleteUsageSuffix(incomplete))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+            Text(metric == .tokens ? L("Tokens") : L("Estimated cost"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Keep both dates inside the plot even when a month's worth of bars is only a few pixels wide each.
+    private func codexDateRange(_ dates: [Date], plot: CGRect) -> some View {
+        HStack(spacing: 0) {
+            ForEach(dates, id: \.self) { date in
+                if date != dates.first { Spacer(minLength: 4) }
+                Text(date, format: .dateTime.month(.abbreviated).day())
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .frame(width: plot.width, height: Self.dateRangeHeight, alignment: .bottom)
+        .offset(x: plot.minX, y: plot.maxY)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func metricPicker(_ availableMetrics: [ChartMetric]) -> some View {
+        if availableMetrics.count > 1 {
+            Picker(L("Display mode"), selection: self.$metric) {
+                ForEach(availableMetrics, id: \.self) { metric in
+                    Text(self.codexScope != nil && metric == .tokens ? L("Tokens") : metric.title).tag(metric)
+                }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.small)
+            .labelsHidden()
+            .frame(
+                width: self.codexScope == nil ? Self.metricPickerWidth : nil,
+                height: Self.metricPickerHeight,
+                alignment: .trailing)
+            .accessibilityLabel(L("Display mode"))
+        }
+    }
+
+    private enum DetailSection: String {
+        case daily = "Daily usage"
+        case performance = "Performance"
+        case projects = "Projects"
+        case sessions = "Sessions"
+    }
+
+    private var sections: [DetailSection] {
+        var result: [DetailSection] = [.daily]
+        if self.tokenSpeed != nil { result.append(.performance) }
+        if !self.projects.isEmpty { result.append(.projects) }
+        if !self.sessions.isEmpty { result.append(.sessions) }
+        return result
+    }
+
+    private func codexDetails(model: Model, date: String?) -> some View {
+        let sections = self.sections
+        // AppKit measures this menu item only once. Reserve a stable viewport while switching sections.
+        let height = max(82, Self.detailBlockHeight(
+            rowCount: model.detailViewportRowCount,
+            hasOverflow: model.hasDetailOverflow,
+            rowHeight: model.detailRowHeight))
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker(L("Usage"), selection: self.$selectedSection) {
+                ForEach(sections, id: \.self) { section in
+                    Text(L(section.rawValue)).tag(section)
+                }
+            }
+            .pickerStyle(.segmented)
+            .controlSize(.regular)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(L("Usage"))
+            Group {
+                switch sections.contains(self.selectedSection) ? self.selectedSection : .daily {
+                case .daily:
+                    self.dailyDetails(model: model, selectedDateKey: date)
+                case .performance:
+                    if let summary = self.tokenSpeed {
+                        ScrollView { InlineTokenSpeedRow(summary: summary) }
+                    }
+                case .projects:
+                    ScrollView { self.projectsBlock }
+                case .sessions:
+                    self.sessionsBlock(maximumHeight: height)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: height, alignment: .topLeading)
+        }
+    }
+
+    private func dailyDetails(model: Model, selectedDateKey: String?) -> some View {
+        let detail = self.detailContent(selectedDateKey: selectedDateKey, model: model)
+        return VStack(alignment: .leading, spacing: Self.detailSpacing) {
+            Text(detail.primary)
+                .font(self.codexScope == nil ? .caption : .subheadline.weight(.medium))
+                .foregroundStyle(self.codexScope == nil ? Color.secondary : Color.primary)
+                .minimumScaleFactor(self.codexScope == nil ? 1 : 0.85)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
+            if model.detailViewportRowCount > 0 {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: Self.detailSpacing) {
+                        ForEach(detail.rows) { row in
+                            if self.codexScope != nil {
+                                self.codexBreakdownRow(row, height: model.detailRowHeight)
+                            } else {
+                                HStack(alignment: .top, spacing: 8) {
+                                    Rectangle()
+                                        .fill(row.accentColor)
+                                        .frame(
+                                            width: 2,
+                                            height: Self.accentHeight(
+                                                for: row,
+                                                rowHeight: model.detailRowHeight))
+                                        .padding(.top, 1)
+
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(row.title)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                            .frame(height: Self.detailTitleLineHeight, alignment: .leading)
+                                        if let subtitle = row.subtitle {
+                                            Text(subtitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                                .frame(
+                                                    height: Self.detailSubtitleLineHeight,
+                                                    alignment: .leading)
+                                        }
+                                        if let modeSubtitle = row.modeSubtitle {
+                                            Text(modeSubtitle)
+                                                .font(.caption2)
+                                                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                                .frame(
+                                                    height: Self.detailSubtitleLineHeight,
+                                                    alignment: .leading)
+                                        }
+                                    }
+                                }
+                                .frame(height: model.detailRowHeight, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(
+                    Self.detailRowsNeedScrolling(itemCount: detail.rows.count) ? .visible : .hidden)
+                .frame(
+                    height: Self.detailRowsViewportHeight(
+                        rowCount: model.detailViewportRowCount,
+                        rowHeight: model.detailRowHeight),
+                    alignment: .topLeading)
+                .id(selectedDateKey)
+
+                if model.hasDetailOverflow {
+                    Text(Self.detailOverflowHint(itemCount: detail.rows.count) ?? " ")
+                        .font(.caption2)
+                        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                        .frame(height: Self.detailHintHeight, alignment: .leading)
+                        .accessibilityHidden(!Self.detailRowsNeedScrolling(itemCount: detail.rows.count))
+                }
+            }
+        }
+        .frame(
+            height: Self.detailBlockHeight(
+                rowCount: model.detailViewportRowCount,
+                hasOverflow: model.hasDetailOverflow,
+                rowHeight: model.detailRowHeight),
+            alignment: .topLeading)
+    }
+
+    private func codexBreakdownRow(_ row: DetailRow, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Circle().fill(row.accentColor).frame(width: 6, height: 6)
+                Text(row.title)
+                    .font(.subheadline)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                if let subtitle = row.subtitle {
+                    Text(subtitle)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .layoutPriority(1)
+                }
+            }
+            if let mode = row.modeSubtitle {
+                Text(mode)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 12)
+            }
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(height: height)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var projectsBlock: some View {
+        VStack(alignment: .leading, spacing: Self.projectRowSpacing) {
+            Text(L("Projects"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
+            ForEach(
+                Array(self.projects.prefix(Self.maxVisibleProjectRows).enumerated()),
+                id: \.element.projectRowID)
+            { index, project in
+                let visibleSources = Self.visibleProjectSources(project)
+                VStack(alignment: .leading, spacing: Self.projectSourceSpacing) {
+                    self.projectParentRow(project, ordinal: index + 1)
+                    if !visibleSources.isEmpty {
+                        ForEach(
+                            Array(visibleSources.prefix(Self.maxVisibleProjectSourceRows).enumerated()),
+                            id: \.element.sourceRowID)
+                        { sourceIndex, source in
+                            self.projectSourceRow(source, ordinal: sourceIndex + 1)
+                        }
+                        let hiddenSourceCount = visibleSources.count - Self.maxVisibleProjectSourceRows
+                        if hiddenSourceCount > 0 {
+                            Text(L("+ %d more", hiddenSourceCount))
+                                .font(.caption2)
+                                .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+                                .lineLimit(1)
+                                .padding(.leading, Self.projectSourceIndent)
+                                .frame(height: Self.projectMoreRowHeight, alignment: .leading)
+                        }
+                    }
+                }
+                .frame(height: Self.projectEntryHeight(project), alignment: .topLeading)
+            }
+        }
+        .frame(height: Self.projectBlockHeight(projects: self.projects), alignment: .topLeading)
     }
 
     static func estimateDisclaimer(provider: UsageProvider) -> String? {
@@ -453,6 +625,7 @@ struct CostHistoryChartMenuView: View {
     private static let detailSpacing: CGFloat = 6
     private static let detailHintHeight: CGFloat = 13
     private static let chartHeight: CGFloat = 130
+    private static let dateRangeHeight: CGFloat = 18
     private static let metricPickerHeight: CGFloat = 22
     private static let metricPickerWidth: CGFloat = 132
     private static let outerSpacing: CGFloat = 10
@@ -470,8 +643,12 @@ struct CostHistoryChartMenuView: View {
     private static let maxVisibleSessionRows = 5
     static let verticalPadding: CGFloat = 10
 
-    private var sessionsBlock: some View {
+    private func sessionsBlock(maximumHeight: CGFloat = .infinity) -> some View {
         let visibleCount = min(self.sessions.count, Self.maxVisibleSessionRows)
+        let header = Self.detailPrimaryLineHeight + Self.sessionRowSpacing
+        let contentHeight = CGFloat(visibleCount) * Self.sessionRowHeight
+            + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing
+        let viewport = min(contentHeight, maximumHeight - header)
         return VStack(alignment: .leading, spacing: Self.sessionRowSpacing) {
             HStack {
                 Text(L("Conversations (%@)", self.windowLabel))
@@ -492,17 +669,10 @@ struct CostHistoryChartMenuView: View {
                     }
                 }
             }
-            .scrollIndicators(self.sessions.count > visibleCount ? .visible : .hidden)
-            .frame(
-                height: CGFloat(visibleCount) * Self.sessionRowHeight
-                    + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing,
-                alignment: .topLeading)
+            .scrollIndicators(self.sessions.count > visibleCount || contentHeight > viewport ? .visible : .hidden)
+            .frame(height: viewport, alignment: .topLeading)
         }
-        .frame(
-            height: Self.detailPrimaryLineHeight + Self.sessionRowSpacing
-                + CGFloat(visibleCount) * Self.sessionRowHeight
-                + CGFloat(max(visibleCount - 1, 0)) * Self.sessionRowSpacing,
-            alignment: .topLeading)
+        .frame(height: header + viewport, alignment: .topLeading)
     }
 
     private func sessionRow(_ session: CostUsageSessionBreakdown) -> some View {
@@ -600,7 +770,8 @@ struct CostHistoryChartMenuView: View {
     private static func makeModel(
         provider: UsageProvider,
         daily: [DailyEntry],
-        metric: ChartMetric) -> Model
+        metric: ChartMetric,
+        compactRows: Bool = false) -> Model
     {
         let sorted = daily.sorted { lhs, rhs in lhs.date < rhs.date }
         let detailLayout = self.detailLayout(provider: provider, daily: sorted)
@@ -663,7 +834,8 @@ struct CostHistoryChartMenuView: View {
             maxValue: maxValue,
             detailViewportRowCount: detailLayout.viewportRowCount,
             hasDetailOverflow: detailLayout.hasOverflow,
-            detailRowHeight: detailLayout.rowHeight)
+            detailRowHeight: compactRows && detailLayout.rowHeight == self.compactDetailRowHeight
+                ? 24 : detailLayout.rowHeight)
     }
 
     private static func barColor(for provider: UsageProvider) -> Color {
@@ -952,7 +1124,8 @@ struct CostHistoryChartMenuView: View {
             return DetailContent(primary: L("Hover a bar for details"), rows: [])
         }
 
-        let dayLabel = point.date.formatted(.dateTime.month(.abbreviated).day())
+        let dayFormat = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let dayLabel = point.date.formatted(self.codexScope == nil ? dayFormat : dayFormat.locale(self.locale))
         var parts: [String] = []
         if let cost = point.costUSD {
             parts.append(self.costString(cost))
@@ -1117,6 +1290,7 @@ extension CostHistoryChartMenuView {
         let projects: [VisibleProjectFingerprint]
         let sessions: [VisibleSessionFingerprint]
         let tokenSpeed: TokenSpeedSummary?
+        let codexScope: CodexCostScope?
     }
 
     struct VisibleDailyFingerprint: Equatable {
@@ -1183,7 +1357,8 @@ extension CostHistoryChartMenuView {
         hidePersonalInfo: Bool = false,
         displayCurrencyCode: String? = nil,
         displayCostMultiplier: Double = 1.0,
-        tokenSpeed: TokenSpeedSummary? = nil) -> RenderFingerprint
+        tokenSpeed: TokenSpeedSummary? = nil,
+        codexScope: CodexCostScope? = nil) -> RenderFingerprint
     {
         let projects = provider == .codex ? snapshot.projects : []
         let sessions = provider == .codex ? snapshot.sessions : []
@@ -1237,7 +1412,8 @@ extension CostHistoryChartMenuView {
                     costBitPattern: session.costUSD.map(\.bitPattern),
                     models: session.modelBreakdowns.map(VisibleModelBreakdownFingerprint.init))
             },
-            tokenSpeed: tokenSpeed)
+            tokenSpeed: tokenSpeed,
+            codexScope: codexScope)
     }
 
     private static func visibleDailyFingerprint(_ entry: DailyEntry) -> VisibleDailyFingerprint {

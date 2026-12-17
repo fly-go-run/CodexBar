@@ -59,6 +59,7 @@ struct CodexSpendScanRequest: Equatable, Sendable {
     let authFingerprint: String?
     let authFileWasReadable: Bool
     let cacheIdentity: String
+    var creator: CodexSessionCreator?
 }
 
 struct CodexSpendSourceDescriptor: Sendable {
@@ -357,6 +358,7 @@ enum SpendDashboardSource {
                     .loadCachedCodexTokenSnapshotForScopedHome(
                         now: context.now,
                         codexHomePath: context.account.homePath,
+                        codexCreator: context.account.creator,
                         historyDays: context.historyDays,
                         includeProjectAndSessionBreakdowns: true,
                         calendar: context.calendar)
@@ -564,6 +566,7 @@ enum SpendDashboardSource {
             now: context.now,
             forceRefresh: context.force,
             codexHomePath: context.account.homePath,
+            codexCreator: context.account.creator,
             historyDays: context.historyDays,
             refreshPricingInBackground: context.refreshPricingInBackground)
     }
@@ -574,6 +577,7 @@ enum SpendDashboardSource {
         await CostUsageFetcher(cacheRoot: context.cacheRoot, calendar: context.calendar).loadCachedCodexTokenActivity(
             now: context.now,
             codexHomePath: context.account.homePath,
+            codexCreator: context.account.creator,
             maximumDays: context.historyDays)
     }
 
@@ -634,7 +638,8 @@ enum SpendDashboardSource {
                 providerName: providerName,
                 index: index,
                 count: homes.count,
-                bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier)
+                bucketTimeZoneIdentifier: settings.costUsageBucketTimeZoneIdentifier,
+                includeAllLocalSessions: settings.codexLocalSessionCostLedgerEnabled)
         }
     }
 
@@ -841,7 +846,8 @@ enum SpendDashboardSource {
         providerName: String,
         index: Int,
         count: Int,
-        bucketTimeZoneIdentifier: String = "") -> CodexSpendSourceDescriptor
+        bucketTimeZoneIdentifier: String = "",
+        includeAllLocalSessions: Bool = false) -> CodexSpendSourceDescriptor
     {
         let homePath = CodexHomeScope.normalizedHomePath(homePath)
         let readableHome = homePath.flatMap { path -> String? in
@@ -854,11 +860,14 @@ enum SpendDashboardSource {
         let liveAuthFingerprint = readableHome.flatMap { CodexAuthFingerprint.fingerprint(homePath: $0) }
         let authFingerprint = liveAuthFingerprint
             ?? CodexAuthFingerprint.normalize(account?.authFingerprint)
+        let creator = includeAllLocalSessions && source == .liveSystem
+            ? nil : CodexSessionCreator(accountID: account?.workspaceAccountID)
         let cacheIdentity = self.sha256([
             id,
             self.sourceToken(source),
             homePath ?? "unavailable-home",
             authFingerprint ?? "missing-auth",
+            creator?.digest ?? "all",
             bucketTimeZoneIdentifier,
         ].joined(separator: "\u{0}"))
         let displayName = count == 1
@@ -872,7 +881,8 @@ enum SpendDashboardSource {
                 homePath: path,
                 authFingerprint: authFingerprint,
                 authFileWasReadable: liveAuthFingerprint != nil,
-                cacheIdentity: cacheIdentity)
+                cacheIdentity: cacheIdentity,
+                creator: creator)
         }
         return CodexSpendSourceDescriptor(
             identity: "\(id)|\(cacheIdentity)",

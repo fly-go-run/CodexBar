@@ -95,7 +95,7 @@ struct InlineUsageDashboardLayoutTests {
                 let directory = URL(fileURLWithPath: path, isDirectory: true)
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try data.write(to: directory.appendingPathComponent("speed-metrics-\(language).png"))
-                }
+            }
         }
     }
 
