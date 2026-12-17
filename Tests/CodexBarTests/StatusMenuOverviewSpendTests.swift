@@ -137,7 +137,7 @@ extension StatusMenuTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
-        let item = try #require(menu.items.first {
+        let item = try #require(menu.items.flatMap { [$0] + ($0.submenu?.items ?? []) }.first {
             ($0.representedObject as? String) == "overviewShareStats"
         })
         #expect(item.title == L("Share Usage Snapshot…", language: language))

@@ -309,8 +309,26 @@ struct MenuCardRedesignProofTests {
             let model = try Self.model()
             for scheme in [ColorScheme.light, .dark] {
                 let suffix = scheme == .dark ? "dark" : "light"
+                let rows = [5.0, 35, 84].map { remaining in
+                    var variant = model
+                    variant.metrics = variant.metrics.map { metric in
+                        var metric = metric
+                        metric.percent = metric.percentStyle == .left ? remaining : 100 - remaining
+                        return metric
+                    }
+                    return variant
+                }
+                let spend = OverviewSpendSummary(
+                    model: SpendDashboardModel.build(inputs: [], now: Date()),
+                    providerCount: 3)
                 try Self.write(
-                    OverviewMenuCardRowView(model: model, storageText: nil, width: 310),
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            OverviewMenuCardRowView(model: row, storageText: nil, width: 310)
+                        }
+                        Divider()
+                        OverviewSpendFooterView(summary: spend, days: 30, width: 310)
+                    },
                     scheme: scheme, name: "overview-row-\(suffix)", directory: directory)
                 try Self.write(
                     OverviewProviderDetailView(model: model, width: 310),

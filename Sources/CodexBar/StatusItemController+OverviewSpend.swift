@@ -145,6 +145,50 @@ struct OverviewSharePresentation {
 }
 
 extension StatusItemController {
+    /// The overview's spend line, whose submenu holds the full summary and the share action.
+    func makeOverviewSpendFooterItem(providers: [UsageProvider], menuWidth: CGFloat) -> NSMenuItem? {
+        let spendModel = self.overviewSpendDashboardModel(providers: providers)
+        let spendProviderCount = self.overviewSpendSubscriptionCount(providers: providers)
+        guard spendProviderCount > 0 else { return nil }
+        let knownCounts = self.overviewSpendKnownSubscriptionCounts(providers: providers, model: spendModel)
+        let summary = OverviewSpendSummary(
+            model: spendModel,
+            providerCount: spendProviderCount,
+            knownCostProviderCount: knownCounts.cost,
+            knownTokenProviderCount: knownCounts.tokens)
+        let fingerprint = [
+            summary.primarySpendText,
+            summary.providerCoverageText,
+            summary.tokenText ?? "",
+            summary.historyCoverageText,
+            summary.pricingCoverageText,
+            summary.provenanceText,
+        ].joined(separator: "|")
+
+        let detail = NSMenu()
+        detail.autoenablesItems = false
+        detail.minimumWidth = menuWidth
+        detail.addItem(self.makeMenuCardItem(
+            OverviewSpendSummaryCardView(summary: summary, days: spendModel.requestedDays, width: menuWidth),
+            id: "overviewSpendSummary",
+            width: menuWidth,
+            heightCacheScope: "overviewSpendSummary",
+            heightCacheFingerprint: fingerprint))
+        if let shareItem = self.makeOverviewShareStatsMenuItem(model: spendModel) {
+            detail.addItem(.separator())
+            detail.addItem(shareItem)
+        }
+        return self.makeMenuCardItem(
+            OverviewSpendFooterView(summary: summary, days: spendModel.requestedDays, width: menuWidth),
+            id: "overviewSpendFooter",
+            width: menuWidth,
+            heightCacheScope: "overviewSpendFooter",
+            heightCacheFingerprint: "\(spendModel.requestedDays)|\(summary.primarySpendText)",
+            submenu: detail,
+            submenuIndicatorAlignment: .trailing,
+            submenuIndicatorTopPadding: 0)
+    }
+
     func makeOverviewShareStatsMenuItem(model: SpendDashboardModel) -> NSMenuItem? {
         guard ShareStatsPayloadFactory.make(model: model, store: self.store) != nil else { return nil }
         let title = L("Share Usage Snapshot…")

@@ -399,7 +399,7 @@ struct StatusMenuTests {
     }
 
     @Test
-    func `merged switcher omits overview tab and shows only enabled providers`() {
+    func `merged switcher leads with the overview tab before the enabled providers`() {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()
         settings.statusChecksEnabled = false
@@ -422,9 +422,9 @@ struct StatusMenuTests {
         controller.menuWillOpen(menu)
 
         let buttons = self.switcherButtons(in: menu)
-        #expect(buttons.count == store.enabledProvidersForDisplay().count)
-        #expect(buttons.map(\.tag) == [0, 1, 2])
-        #expect(buttons.first(where: { $0.state == .on })?.tag == 1)
+        #expect(buttons.count == store.enabledProvidersForDisplay().count + 1)
+        #expect(buttons.map(\.tag) == [0, 1, 2, 3])
+        #expect(buttons.first(where: { $0.state == .on })?.tag == 0)
     }
 }
 
