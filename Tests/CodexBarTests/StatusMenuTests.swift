@@ -372,7 +372,7 @@ struct StatusMenuTests {
         controller.openMenus[ObjectIdentifier(menu)] = menu
         controller.menuRefreshEnabledOverrideForTesting = true
 
-        let initialSwitcher = menu.items.first?.view as? ProviderSwitcherView
+        let initialSwitcher = menu.items.first?.view as? any ProviderNavigationRow
         #expect(initialSwitcher != nil)
         let initialSwitcherID = initialSwitcher.map(ObjectIdentifier.init)
 
@@ -383,7 +383,7 @@ struct StatusMenuTests {
         }
 
         #expect(controller.parentMenuRebuildsDeferredDuringTracking.contains(ObjectIdentifier(menu)))
-        if let initialSwitcherID, let currentSwitcher = menu.items.first?.view as? ProviderSwitcherView {
+        if let initialSwitcherID, let currentSwitcher = menu.items.first?.view as? any ProviderNavigationRow {
             #expect(initialSwitcherID == ObjectIdentifier(currentSwitcher))
         }
 
@@ -391,7 +391,7 @@ struct StatusMenuTests {
         controller.menuWillOpen(menu)
         defer { controller.menuDidClose(menu) }
 
-        let updatedSwitcher = menu.items.first?.view as? ProviderSwitcherView
+        let updatedSwitcher = menu.items.first?.view as? any ProviderNavigationRow
         #expect(updatedSwitcher != nil)
         if let initialSwitcherID, let updatedSwitcher {
             #expect(initialSwitcherID != ObjectIdentifier(updatedSwitcher))
@@ -399,7 +399,7 @@ struct StatusMenuTests {
     }
 
     @Test
-    func `merged switcher leads with the overview tab before the enabled providers`() {
+    func `merged menu with an overview heads it with the overview header instead of tabs`() {
         self.disableMenuCardsForTesting()
         let settings = self.makeSettings()
         settings.statusChecksEnabled = false
@@ -421,10 +421,10 @@ struct StatusMenuTests {
         let menu = controller.makeMenu()
         controller.menuWillOpen(menu)
 
-        let buttons = self.switcherButtons(in: menu)
-        #expect(buttons.count == store.enabledProvidersForDisplay().count + 1)
-        #expect(buttons.map(\.tag) == [0, 1, 2, 3])
-        #expect(buttons.first(where: { $0.state == .on })?.tag == 0)
+        let header = menu.items.first?.view as? OverviewNavigationHeaderView
+        #expect(header?._test_titleText == L("Overview"))
+        #expect(header?._test_showsBack == false)
+        #expect(self.switcherButtons(in: menu).isEmpty)
     }
 }
 

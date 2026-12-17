@@ -337,6 +337,29 @@ struct MenuCardRedesignProofTests {
         }
     }
 
+    @Test
+    func `renders the overview navigation header`() throws {
+        guard let directory = ProcessInfo.processInfo.environment["CODEXBAR_MENU_CARD_PROOF"] else { return }
+        try CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") {
+            for (name, selection) in [
+                ("overview", ProviderSwitcherSelection.overview),
+                ("provider", .provider(UsageProvider.claude.instanceID)),
+            ] {
+                let header = OverviewNavigationHeaderView(
+                    providers: [.codex, .claude],
+                    selected: selection,
+                    width: 310,
+                    onSelect: { _ in })
+                header.appearance = NSAppearance(named: .aqua)
+                header.layoutSubtreeIfNeeded()
+                let bitmap = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
+                header.cacheDisplay(in: header.bounds, to: bitmap)
+                let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("header-\(name).png"))
+            }
+        }
+    }
+
     private static func write(
         _ content: some View,
         scheme: ColorScheme,

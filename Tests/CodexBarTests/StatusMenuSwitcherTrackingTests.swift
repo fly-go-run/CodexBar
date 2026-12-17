@@ -67,9 +67,9 @@ struct StatusMenuSwitcherTrackingTests {
         controller.menuWillOpen(menu)
         controller.menuRefreshEnabledOverrideForTesting = true
         controller.openMenus[ObjectIdentifier(menu)] = menu
-        let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 1))
-        let mouseUp = try #require(switcher._test_mouseUpEvent(buttonTag: 1))
+        let header = try #require(menu.items.first?.view as? OverviewNavigationHeaderView)
+        let mouseDown = try #require(header._test_mouseEvent(.leftMouseDown))
+        let mouseUp = try #require(header._test_mouseEvent(.leftMouseUp))
 
         var rebuildCount = 0
         controller._test_openMenuRebuildObserver = { _ in
@@ -78,7 +78,7 @@ struct StatusMenuSwitcherTrackingTests {
         defer { controller._test_openMenuRebuildObserver = nil }
 
         #expect(controller.handleProviderSwitcherTrackingEvent(mouseDown, menu: menu))
-        #expect(settings.selectedMenuProvider == .codex)
+        #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(controller.providerSwitcherPointerInteractionMenuID == ObjectIdentifier(menu))
         #expect(controller.pendingProviderSwitcherPointerRebuild == nil)
 
@@ -88,7 +88,7 @@ struct StatusMenuSwitcherTrackingTests {
         #expect(rebuildCount == 0)
 
         #expect(controller.handleProviderSwitcherTrackingEvent(mouseUp, menu: menu))
-        #expect(settings.selectedMenuProvider == .claude)
+        #expect(settings.mergedMenuLastSelectedWasOverview == true)
         for _ in 0..<100 where rebuildCount == 0 {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(5))
@@ -99,7 +99,7 @@ struct StatusMenuSwitcherTrackingTests {
     }
 
     @Test
-    func `pointer switch cancels when mouse up leaves pressed segment`() throws {
+    func `pointer switch cancels when mouse up leaves the back control`() throws {
         let previousMenuCardRendering = StatusItemController.menuCardRenderingEnabled
         let previousMenuRefresh = StatusItemController.menuRefreshEnabled
         StatusItemController.menuCardRenderingEnabled = false
@@ -141,9 +141,9 @@ struct StatusMenuSwitcherTrackingTests {
         controller.menuWillOpen(menu)
         controller.menuRefreshEnabledOverrideForTesting = true
         controller.openMenus[ObjectIdentifier(menu)] = menu
-        let switcher = try #require(menu.items.first?.view as? ProviderSwitcherView)
-        let mouseDown = try #require(switcher._test_mouseDownEvent(buttonTag: 1))
-        let mouseUpElsewhere = try #require(switcher._test_mouseUpEvent(buttonTag: 0))
+        let header = try #require(menu.items.first?.view as? OverviewNavigationHeaderView)
+        let mouseDown = try #require(header._test_mouseEvent(.leftMouseDown))
+        let mouseUpElsewhere = try #require(header._test_mouseEvent(.leftMouseUp, onBack: false))
 
         var rebuildCount = 0
         controller._test_openMenuRebuildObserver = { _ in
@@ -153,7 +153,7 @@ struct StatusMenuSwitcherTrackingTests {
 
         #expect(controller.handleProviderSwitcherTrackingEvent(mouseDown, menu: menu))
         #expect(controller.handleProviderSwitcherTrackingEvent(mouseUpElsewhere, menu: menu))
-        #expect(settings.selectedMenuProvider == .codex)
+        #expect(settings.mergedMenuLastSelectedWasOverview == false)
         #expect(rebuildCount == 0)
         #expect(controller.providerSwitcherPointerInteractionMenuID == nil)
         #expect(controller.pendingProviderSwitcherPointerRebuild == nil)

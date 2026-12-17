@@ -73,11 +73,11 @@ struct StatusMenuLocalizationRefreshTests {
         controller.openMenus[ObjectIdentifier(menu)] = menu
         controller.menuRefreshEnabledOverrideForTesting = true
 
-        #expect(Self.switcherButtons(in: menu).first?.title == "Resumen")
+        #expect(Self.headerBackText(in: menu) == "Resumen")
         let initialCostTitle = menu.items.first(where: { $0.representedObject as? String == "menuCardCost" })?.title
         #expect(initialCostTitle == "Coste")
 
-        let initialSwitcher = menu.items.first?.view as? ProviderSwitcherView
+        let initialSwitcher = menu.items.first?.view as? OverviewNavigationHeaderView
         let initialSwitcherID = initialSwitcher.map(ObjectIdentifier.init)
         var rebuildCount = 0
         controller._test_openMenuRebuildObserver = { _ in
@@ -96,8 +96,8 @@ struct StatusMenuLocalizationRefreshTests {
         }
 
         #expect(rebuildCount == 1)
-        let updatedSwitcher = menu.items.first?.view as? ProviderSwitcherView
-        #expect(Self.switcherButtons(in: menu).first?.title == "Overview")
+        let updatedSwitcher = menu.items.first?.view as? OverviewNavigationHeaderView
+        #expect(Self.headerBackText(in: menu) == "Overview")
         let updatedCostTitle = menu.items.first(where: { $0.representedObject as? String == "menuCardCost" })?.title
         #expect(updatedCostTitle == "Cost")
         if let initialSwitcherID, let updatedSwitcher {
@@ -124,10 +124,7 @@ struct StatusMenuLocalizationRefreshTests {
             configStore: configStore)
     }
 
-    private static func switcherButtons(in menu: NSMenu) -> [NSButton] {
-        guard let switcherView = menu.items.first?.view as? ProviderSwitcherView else { return [] }
-        return switcherView.subviews
-            .compactMap { $0 as? NSButton }
-            .sorted { $0.tag < $1.tag }
+    private static func headerBackText(in menu: NSMenu) -> String? {
+        (menu.items.first?.view as? OverviewNavigationHeaderView)?._test_backText
     }
 }

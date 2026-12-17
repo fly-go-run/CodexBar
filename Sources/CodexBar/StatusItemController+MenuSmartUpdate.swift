@@ -23,7 +23,7 @@ extension StatusItemController {
         self.performMenuMutationWithoutAnimation {
             defer { self.flushHostedMenuRowRendering(in: menu) }
             let contentStartIndex = self.providerSwitcherContentStartIndex(in: menu)
-            if let switcherView = menu.items.first?.view as? ProviderSwitcherView {
+            if let switcherView = menu.items.first?.view as? any ProviderNavigationRow {
                 switcherView.updateSelection(context.switcherSelection)
                 switcherView.updateQuotaIndicators()
             }

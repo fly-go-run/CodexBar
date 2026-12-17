@@ -231,7 +231,7 @@ extension StatusItemController {
         guard self.isMenuRefreshEnabled else {
             return
         }
-        let hasProviderSwitcher = self.shouldMergeIcons && menu.items.first?.view is ProviderSwitcherView
+        let hasProviderSwitcher = self.shouldMergeIcons && menu.items.first?.view is any ProviderNavigationRow
         let hasPersistentRefresh = menu.items.contains { self.isPersistentRefreshItem($0) }
         guard hasProviderSwitcher || hasPersistentRefresh else {
             return
@@ -282,12 +282,12 @@ extension StatusItemController {
             }
             return true
         }
-        guard menu.items.first?.view is ProviderSwitcherView else { return false }
+        guard menu.items.first?.view is any ProviderNavigationRow else { return false }
         return self.handleProviderSwitcherTrackingEvent(event, menu: menu)
     }
 
     func providerSwitcherContentStartIndex(in menu: NSMenu) -> Int {
-        menu.items.first?.view is ProviderSwitcherView ? 2 : 0
+        menu.items.first?.view is any ProviderNavigationRow ? 2 : 0
     }
 
     @discardableResult
@@ -314,7 +314,7 @@ extension StatusItemController {
         case .keyDown:
             return self.handleProviderSwitcherShortcut(event, menu: menu)
         case .leftMouseDown:
-            guard let switcher = menu.items.first?.view as? ProviderSwitcherView else { return false }
+            guard let switcher = menu.items.first?.view as? any ProviderNavigationRow else { return false }
             self.beginProviderSwitcherPointerInteraction(in: menu)
             let handled = switcher.handleMenuTrackingMouseDown(event)
             if !handled {
@@ -325,7 +325,7 @@ extension StatusItemController {
             guard self.providerSwitcherPointerInteractionMenuID == ObjectIdentifier(menu) else {
                 return false
             }
-            guard let switcher = menu.items.first?.view as? ProviderSwitcherView else {
+            guard let switcher = menu.items.first?.view as? any ProviderNavigationRow else {
                 self.clearProviderSwitcherPointerInteraction(in: menu)
                 return true
             }
@@ -383,7 +383,7 @@ extension StatusItemController {
 
     @discardableResult
     private func selectProviderSwitcherSegment(at index: Int, menu: NSMenu) -> Bool {
-        guard let switcherView = menu.items.first?.view as? ProviderSwitcherView,
+        guard let switcherView = menu.items.first?.view as? any ProviderNavigationRow,
               switcherView.handleKeyboardSelection(at: index)
         else {
             return false

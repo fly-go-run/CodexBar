@@ -40,7 +40,7 @@ final class StatusItemMenu: NSMenu {
             return true
         }
         if let direction = Self.providerNavigationDirection(for: event, mapping: self.switcherShortcuts()),
-           self.items.first?.view is ProviderSwitcherView
+           self.items.first?.view is any ProviderNavigationRow
         {
             self.persistentActionDelegate?.performProviderNavigation(direction)
             return true

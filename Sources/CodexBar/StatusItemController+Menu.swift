@@ -278,7 +278,7 @@ extension StatusItemController {
             guard let view = item.view else { return false }
             return abs(view.frame.width - menuWidth) <= 0.5
         }
-        let providerSwitcherWidthMatches = (menu.items.first?.view as? ProviderSwitcherView).map { view in
+        let providerSwitcherWidthMatches = (menu.items.first?.view as? any ProviderNavigationRow).map { view in
             abs(view.frame.width - menuWidth) <= 0.5
         } ?? false
         let canSmartUpdate = self.shouldMergeIcons &&
@@ -293,7 +293,7 @@ extension StatusItemController {
             codexSwitcherCompatible &&
             reusableRowWidthsMatch &&
             !menu.items.isEmpty &&
-            menu.items.first?.view is ProviderSwitcherView
+            menu.items.first?.view is any ProviderNavigationRow
 
         #if DEBUG
         if self.openMenus[ObjectIdentifier(menu)] != nil {
@@ -330,7 +330,7 @@ extension StatusItemController {
             menuLocalizationMatches &&
             providerSwitcherWidthMatches &&
             !menu.items.isEmpty &&
-            menu.items.first?.view is ProviderSwitcherView
+            menu.items.first?.view is any ProviderNavigationRow
 
         #if DEBUG
         if self.openMenus[ObjectIdentifier(menu)] != nil {
@@ -356,7 +356,7 @@ extension StatusItemController {
         }
 
         #if DEBUG
-        if self.openMenus[ObjectIdentifier(menu)] != nil, menu.items.first?.view is ProviderSwitcherView {
+        if self.openMenus[ObjectIdentifier(menu)] != nil, menu.items.first?.view is any ProviderNavigationRow {
             self.menuLogger.debug("populateMenu(open): rebuilding whole menu and replacing provider switcher")
         }
         #endif
@@ -924,43 +924,54 @@ extension StatusItemController {
         menu: NSMenu,
         width: CGFloat) -> NSMenuItem
     {
-        let view = ProviderSwitcherView(
-            providers: providers,
-            selected: selected,
-            includesOverview: includesOverview,
-            width: width,
-            showsIcons: self.settings.switcherShowsIcons,
-            iconProvider: { [weak self] provider in
-                self?.switcherIcon(for: provider) ?? NSImage()
-            },
-            weeklyRemainingProvider: { [weak self] provider in
-                self?.switcherWeeklyRemaining(for: provider)
-            },
-            onSelect: { [weak self, weak menu] selection in
-                guard let self, let menu else { return }
-                var provider: UsageProvider?
-                self.preservingMergedSwitcherContentCachesDuringInvalidation {
-                    switch selection {
-                    case .overview:
-                        self.settings.mergedMenuLastSelectedWasOverview = true
-                        provider = self.resolvedMenuProvider()
-                    case let .provider(selectedProvider):
-                        self.settings.mergedMenuLastSelectedWasOverview = false
-                        self.selectedMenuProvider = selectedProvider
-                        provider = selectedProvider.firstPartyProvider
-                    }
-                    switch selection {
-                    case .overview:
-                        // Provider-specific by design: Codex is the persisted fallback for an empty overview.
-                        self.lastMenuProvider = (provider ?? .codex).instanceID
-                    case let .provider(provider):
-                        self.lastMenuProvider = provider
-                    }
-                    self.lastMergedSwitcherSelection = selection
-                    self.refreshProviderSelectionDependentUI(deferRendering: true)
+        let onSelect: (ProviderSwitcherSelection) -> Void = { [weak self, weak menu] selection in
+            guard let self, let menu else { return }
+            var provider: UsageProvider?
+            self.preservingMergedSwitcherContentCachesDuringInvalidation {
+                switch selection {
+                case .overview:
+                    self.settings.mergedMenuLastSelectedWasOverview = true
+                    provider = self.resolvedMenuProvider()
+                case let .provider(selectedProvider):
+                    self.settings.mergedMenuLastSelectedWasOverview = false
+                    self.selectedMenuProvider = selectedProvider
+                    provider = selectedProvider.firstPartyProvider
                 }
-                self.requestProviderSwitcherMenuRebuild(menu, provider: provider)
-            })
+                switch selection {
+                case .overview:
+                    // Provider-specific by design: Codex is the persisted fallback for an empty overview.
+                    self.lastMenuProvider = (provider ?? .codex).instanceID
+                case let .provider(provider):
+                    self.lastMenuProvider = provider
+                }
+                self.lastMergedSwitcherSelection = selection
+                self.refreshProviderSelectionDependentUI(deferRendering: true)
+            }
+            self.requestProviderSwitcherMenuRebuild(menu, provider: provider)
+        }
+        // With the overview as the menu's home, its rows lead to each provider, so a slim header with a way back
+        // replaces the tab bar.
+        let view: NSView = if includesOverview {
+            OverviewNavigationHeaderView(
+                providers: providers,
+                selected: selected,
+                width: width,
+                onSelect: onSelect)
+        } else {
+            ProviderSwitcherView(
+                providers: providers,
+                selected: selected,
+                includesOverview: false,
+                width: width,
+                showsIcons: self.settings.switcherShowsIcons,
+                iconProvider: { [weak self] provider in
+                    self?.switcherIcon(for: provider) ?? NSImage()
+                },
+                weeklyRemainingProvider: { [weak self] provider in
+                    self?.switcherWeeklyRemaining(for: provider)
+                },
+                onSelect: onSelect)
+        }
         let item = NSMenuItem()
         item.title = ""
         item.view = view

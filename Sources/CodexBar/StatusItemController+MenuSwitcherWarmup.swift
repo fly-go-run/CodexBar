@@ -39,7 +39,7 @@ extension StatusItemController {
     }
 
     func warmMergedSwitcherSiblingContent(in menu: NSMenu) {
-        guard menu.items.first?.view is ProviderSwitcherView else { return }
+        guard menu.items.first?.view is any ProviderNavigationRow else { return }
         let enabledProviders = self.store.enabledFirstPartyProvidersForDisplay()
         let switcherProviderIDs = self.switcherProviderIDs(enabledFirstPartyProviders: enabledProviders)
         guard switcherProviderIDs.count > 1 else { return }

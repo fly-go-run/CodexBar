@@ -59,6 +59,8 @@ extension StatusItemController {
             self.lastMenuProvider = provider.instanceID
             self.refreshProviderSelectionDependentUI(deferRendering: true)
         }
+        // Offer the way back at once; the rebuild below fills in the provider's page.
+        (menu.items.first?.view as? any ProviderNavigationRow)?.updateSelection(.provider(provider.instanceID))
         // Custom-view clicks stay open and rebuild next turn. Standard menu-item activation can close;
         // menuWillOpen then renders the saved provider without doing structural work inside the action.
         self.requestProviderSwitcherMenuRebuild(menu, provider: provider)
