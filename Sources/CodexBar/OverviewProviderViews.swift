@@ -9,43 +9,32 @@ extension UsageMenuCardView.Model {
     }
 }
 
-/// Output speed and first-token wait of the provider's busiest model, as chips beside its name.
-struct OverviewSpeedChips: View {
+/// Output speed and first-token wait of the provider's busiest model, on a line that names the model.
+struct OverviewSpeedLine: View {
     let row: TokenSpeedSummary.Row
-    @Environment(\.menuItemHighlighted) private var isHighlighted
 
     var body: some View {
-        HStack(spacing: 4) {
-            self.chip(symbol: "bolt", text: self.row.rateText, help: "\(L("token_speed_heading")) · \(self.row.model)")
-            if let seconds = self.row.firstTokenSeconds {
-                self.chip(
-                    symbol: "clock",
-                    text: String(format: "%.1fs", seconds),
-                    help: "\(L("spend_performance_first_token")) · \(self.row.model)")
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(self.row.model)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            Text(self.figures)
+                .lineLimit(1)
+                .layoutPriority(1)
         }
+        .help(self.row.help ?? "")
     }
 
-    private func chip(symbol: String, text: String, help: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol)
-                .font(.caption2)
-            Text(text)
-                .font(.caption)
-                .monospacedDigit()
-        }
-        .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color.secondary.opacity(self.isHighlighted ? 0.2 : 0.1)))
-        .help(help)
+    private var figures: String {
+        let rate = L("spend_performance_rate", self.row.rateText)
+        guard let seconds = self.row.firstTokenSeconds else { return rate }
+        return "\(rate) · \(L("spend_performance_first_token")) \(String(format: "%.1fs", seconds))"
     }
 }
 
-/// One provider in the overview: its name with the speed chips, a thin bar of what is left of the
-/// quota closest to running out, then that quota's name, share left and reset time on one line.
+/// One provider in the overview: its name with the share left of the quota closest to running out, a thin bar
+/// of that share, the quota's name with its reset time, then the busiest model's speed.
 struct OverviewProviderSummaryView: View {
     let model: UsageMenuCardView.Model
     let lead: UsageMenuCardView.Model.Metric
@@ -56,39 +45,47 @@ struct OverviewProviderSummaryView: View {
         let title = UsageMenuCardView.popupMetricTitle(provider: self.model.provider, metric: self.lead)
         let presentation = self.lead.cardPresentation(title: title)
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(self.model.providerName)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(MenuHighlightStyle.primary(self.isHighlighted))
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                if let speed = self.model.tokenSpeed?.rows.first {
-                    OverviewSpeedChips(row: speed)
+                if self.lead.statusText == nil {
+                    let percent = Self.percentText(self.lead.remainingPercent)
+                    Text(percent)
+                        .font(.body.weight(.medium))
+                        .monospacedDigit()
+                        .accessibilityLabel(L("%@ remaining", percent))
                 }
             }
-            if let statusText = self.lead.statusText {
-                Text("\(title) · \(statusText)")
-                    .font(.caption)
-                    .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
-                    .lineLimit(1)
-            } else {
-                OverviewRemainingBar(remainingPercent: self.lead.remainingPercent)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(title) \(L("%@ remaining", Self.percentText(self.lead.remainingPercent)))")
+            .foregroundStyle(MenuHighlightStyle.primary(self.isHighlighted))
+            VStack(alignment: .leading, spacing: 3) {
+                if let statusText = self.lead.statusText {
+                    Text("\(title) · \(statusText)")
                         .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 8)
-                    if let reset = presentation.resetText {
-                        Text(reset)
+                } else {
+                    OverviewRemainingBar(remainingPercent: self.lead.remainingPercent)
+                        .padding(.bottom, 2)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
                             .lineLimit(1)
+                        Spacer(minLength: 8)
+                        if let reset = presentation.resetText {
+                            Text(reset)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
                     }
+                    .help(presentation.helpText ?? "")
                 }
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
+                if let speed = self.model.tokenSpeed?.rows.first {
+                    OverviewSpeedLine(row: speed)
+                }
             }
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
         }
-        .help(presentation.helpText ?? "")
         .padding(.horizontal, UsageMenuCardLayout.horizontalPadding)
         .padding(.vertical, 7)
         .frame(width: self.width, alignment: .leading)

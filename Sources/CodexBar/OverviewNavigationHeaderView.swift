@@ -19,6 +19,8 @@ extension ProviderSwitcherView: ProviderNavigationRow {}
 final class OverviewNavigationHeaderView: NSView, ProviderNavigationRow {
     private static let height: CGFloat = 30
     private static let backInset: CGFloat = 10
+    /// A label field draws its text this far inside its frame; offset by it so the text lines up with the rows.
+    private static let labelTextInset: CGFloat = 2
 
     private let selections: [ProviderSwitcherSelection]
     private let titles: [ProviderSwitcherSelection: String]
@@ -97,13 +99,13 @@ final class OverviewNavigationHeaderView: NSView, ProviderNavigationRow {
                 height: labelSize.height)
             let titleWidth = min(titleSize.width, max(0, self.bounds.width - padding - back.maxX - 8))
             self.titleLabel.frame = NSRect(
-                x: self.bounds.width - padding - titleWidth,
+                x: self.bounds.width - padding - titleWidth + Self.labelTextInset,
                 y: titleY,
                 width: titleWidth,
                 height: titleSize.height)
         } else {
             self.titleLabel.frame = NSRect(
-                x: padding,
+                x: padding - Self.labelTextInset,
                 y: titleY,
                 width: min(titleSize.width, self.bounds.width - padding * 2),
                 height: titleSize.height)
