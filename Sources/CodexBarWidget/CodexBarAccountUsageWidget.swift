@@ -204,7 +204,7 @@ struct CodexBarAccountsWidget: Widget {
         { entry in
             CodexBarAccountsWidgetView(entry: entry)
         }
-        .configurationDisplayName(Text(W("%@ %@", "CodexBar", W("Accounts"))))
+        .configurationDisplayName(Text(W("%@ %@", WidgetLocalization.appName, W("Accounts"))))
         .description(Text(W("Account Usage")))
         .supportedFamilies([.systemMedium, .systemLarge])
     }

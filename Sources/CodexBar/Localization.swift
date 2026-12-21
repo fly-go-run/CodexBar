@@ -1,6 +1,19 @@
 import CodexBarCore
 import Foundation
 
+enum AppBrand {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "CodexBar"
+
+    /// Keep existing translation keys, helper names and format arguments intact.
+    static func localizedTemplate(_ value: String, displayName: String = Self.name) -> String {
+        guard displayName != "CodexBar", value.contains("CodexBar") else { return value }
+        return value.replacingOccurrences(
+            of: #"(?<![A-Za-z0-9_/])CodexBar(?![A-Za-z0-9_/])"#,
+            with: displayName,
+            options: .regularExpression)
+    }
+}
+
 enum CodexBarLocalizationOverride {
     @TaskLocal static var appLanguage: String?
 }
@@ -237,6 +250,10 @@ func codexBarLocalizedInteger(_ value: Int) -> String {
 }
 
 func codexBarLocalizedString(_ key: String, bundle: Bundle, resourceBundle: Bundle) -> String {
+    AppBrand.localizedTemplate(localizedTemplate(key, bundle: bundle, resourceBundle: resourceBundle))
+}
+
+private func localizedTemplate(_ key: String, bundle: Bundle, resourceBundle: Bundle) -> String {
     let value = bundle.localizedString(forKey: key, value: nil, table: nil)
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     if !trimmed.isEmpty, value != key {

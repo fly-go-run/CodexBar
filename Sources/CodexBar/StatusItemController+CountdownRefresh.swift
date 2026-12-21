@@ -153,6 +153,7 @@ extension StatusItemController {
     }
 
     private func menuBarRefreshProviders() -> [UsageProvider] {
+        if let providers = self.overviewIconProviders() { return providers }
         if let stackedProviders = self.stackedMergeIconProvidersIfActive() {
             return [stackedProviders.top, stackedProviders.bottom]
         }

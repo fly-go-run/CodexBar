@@ -8,7 +8,11 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-TARGET="/Applications/CodexBar.app"
+TARGET="/Applications/QQQ.app"
+if [[ -e "$TARGET" ]] && [[ "$(plutil -extract CFBundleIdentifier raw "$TARGET/Contents/Info.plist")" != "com.steipete.codexbar" ]]; then
+  echo "ERROR: An unrelated application already exists at $TARGET." >&2
+  exit 1
+fi
 
 IDENTITY="${LOCAL_SIGNING_IDENTITY:-}"
 if [[ -z "$IDENTITY" ]]; then
@@ -33,7 +37,7 @@ fi
 cd "$ROOT"
 CODEXBAR_SIGNING=identity APP_IDENTITY="$IDENTITY" APP_TEAM_ID="$TEAM_ID" ./Scripts/package_app.sh release
 
-osascript -e 'quit app "CodexBar"' >/dev/null 2>&1 || true
+osascript -e 'tell application id "com.steipete.codexbar" to quit' >/dev/null 2>&1 || true
 for _ in {1..20}; do
   pgrep -x CodexBar >/dev/null || break
   sleep 0.5

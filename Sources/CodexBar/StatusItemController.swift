@@ -45,8 +45,8 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
     private static let defaultMenuRefreshEnabled = !SettingsStore.isRunningTests
     private(set) static var menuRefreshEnabled = !SettingsStore.isRunningTests
     static let quotaWarningFlashDuration: TimeInterval = 60
-    private nonisolated static let statusItemAccessibilityTitle = "CodexBar"
-    private nonisolated static let debugStatusItemAccessibilityTitle = "CodexBar Debug"
+    private nonisolated static let statusItemAccessibilityTitle = AppBrand.name
+    private nonisolated static let debugStatusItemAccessibilityTitle = "\(AppBrand.name) Debug"
     private nonisolated static let statusItemAccessibilityIdentifierPrefix = "CodexBar.StatusItem"
     private nonisolated static let mergedLegacyDefaultItemIndex = 0
 
@@ -547,11 +547,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.observeStoreIconChanges()
-                let signature = self.storeIconObservationSignature()
-                guard signature != self.lastObservedStoreIconWorkSignature else { return }
-                // Reuse the signature we just computed for the change check; `updateIcons` would
-                // otherwise recompute the identical value on the same main-actor turn.
-                self.updateIcons(precomputedStoreIconSignature: signature)
+                self.updateIcons(onlyIfChanged: true)
             }
         }
     }
@@ -700,19 +696,17 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         }
     }
 
-    /// Updates the menu bar icons.
-    ///
-    /// The store-icon observer already computes `storeIconObservationSignature()` to decide whether any
-    /// icon work is needed, so it passes that value in via `precomputedStoreIconSignature` to avoid
-    /// recomputing the identical signature on the same main-actor turn. Other callers omit it and let the
-    /// signature refresh here, keeping `lastObservedStoreIconWorkSignature` current as the change gate.
-    func updateIcons(precomputedStoreIconSignature: String? = nil) {
+    /// Use the same overview readings for change detection and drawing, including non-leading providers.
+    func updateIcons(onlyIfChanged: Bool = false) {
         #if DEBUG
         guard !self.isReleasedForTesting else { return }
         #endif
+        let overview = self.overviewMenuBarIcon()
+        let signature = overview?.signature ?? self.providerIconObservationSignature()
+        if onlyIfChanged, signature == self.lastObservedStoreIconWorkSignature { return }
         MainThreadActivityBreadcrumb.push("updateIcons")
         self.scheduleMenuBarCountdownRefreshIfNeeded()
-        self.lastObservedStoreIconWorkSignature = precomputedStoreIconSignature ?? self.storeIconObservationSignature()
+        self.lastObservedStoreIconWorkSignature = signature
         self.beginIconPerfUpdatePass()
         defer {
             self.endIconPerfUpdatePass()
@@ -722,7 +716,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, StatusItemControllin
         // briefly overwrite the animated frame with the static (phase=nil) icon.
         let phase: Double? = self.activeLoadingAnimationPhase()
         if self.shouldMergeIcons {
-            let skippedMergedRender = self.applyIcon(phase: phase)
+            let skippedMergedRender = self.applyIcon(phase: phase, overview: overview)
             if skippedMergedRender,
                !self.deferredMergedIconRenderAfterTracking,
                self.mergedMenu != nil

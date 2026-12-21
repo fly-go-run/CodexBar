@@ -14,7 +14,7 @@ extension StatusItemController {
         // Stacked rows always render through the layout-token path (`applyStoredStackedMenuBarLayoutIfNeeded`
         // requires `menuBarShowsBrandIconWithPercent`), which has no phase-driven blink/wiggle/tilt/morph
         // rendering — scheduling the 30 FPS driver here would only burn CPU for frames that never change.
-        if self.stackedMergeIconProvidersIfActive() != nil {
+        if self.stackedMergeIconProvidersIfActive() != nil || self.overviewIconProviders() != nil {
             return false
         }
         if self.shouldMergeIcons {
@@ -242,6 +242,7 @@ extension StatusItemController {
     // swiftlint:disable:next function_body_length
     func applyIcon(
         phase: Double?,
+        overview: OverviewMenuBarIcon? = nil,
         bypassMergedMenuTrackingDeferral: Bool = false) -> Bool
     {
         guard let button = self.statusItem.button else { return false }
@@ -249,6 +250,14 @@ extension StatusItemController {
            self.deferMergedIconRenderDuringMenuTrackingIfNeeded()
         {
             return true
+        }
+
+        if let overview = overview ?? self.overviewMenuBarIcon() {
+            return self.applyOverviewIcon(overview, to: button)
+        }
+        if button.toolTip != nil {
+            button.toolTip = nil
+            button.setAccessibilityTitle(nil)
         }
 
         let style = self.store.iconStyle
@@ -421,6 +430,28 @@ extension StatusItemController {
         }
         self.noteIconPerfRender(skipped: false)
         return false
+    }
+
+    private func applyOverviewIcon(_ overview: OverviewMenuBarIcon, to button: NSStatusBarButton) -> Bool {
+        let flash = self.overviewIconProviders()?.contains { self.quotaWarningFlashActive(provider: $0) } == true
+        let signature = "\(overview.signature)|\(flash)|\(self.shouldUseHighContrastStatusItemContent)"
+        let cached = self.shouldSkipMergedIconRender(signature) && button.image != nil
+        let image: NSImage
+        if cached, let existing = button.image {
+            image = existing
+        } else {
+            let bars = overview.image()
+            image = flash ? Self.quotaWarningFlashImage(base: bars) : bars
+        }
+        self.statusItem.length = NSStatusItem.variableLength
+        self.setButtonContent(image: image, title: overview.title, tint: nil, for: button)
+        let summary = overview.summary
+        if button.toolTip != summary {
+            button.toolTip = summary
+            button.setAccessibilityTitle(summary)
+        }
+        self.noteIconPerfRender(skipped: cached)
+        return cached
     }
 
     private func applyStoredUnifiedMenuBarLayoutIfNeeded(

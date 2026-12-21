@@ -3,6 +3,10 @@ import Foundation
 
 extension StatusItemController {
     func storeIconObservationSignature() -> String {
+        self.overviewMenuBarIcon()?.signature ?? self.providerIconObservationSignature()
+    }
+
+    func providerIconObservationSignature() -> String {
         let showBrandPercent = self.settings.menuBarShowsBrandIconWithPercent
         let mergeIcons = self.shouldMergeIcons
         let visibleProviders = self.store.enabledProvidersForDisplay().map(\.rawValue).sorted().joined(separator: ",")

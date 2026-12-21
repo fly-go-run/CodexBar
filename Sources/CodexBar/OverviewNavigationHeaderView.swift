@@ -79,8 +79,11 @@ final class OverviewNavigationHeaderView: NSView, ProviderNavigationRow {
     private var backRect: NSRect {
         let iconWidth: CGFloat = 10
         let width = Self.backInset + iconWidth + 4 + Self.fittedSize(of: self.backLabel).width + Self.backInset
-        return NSRect(x: UsageMenuCardLayout.horizontalPadding - Self.backInset, y: 3, width: width,
-                      height: Self.height - 6)
+        return NSRect(
+            x: UsageMenuCardLayout.horizontalPadding - Self.backInset,
+            y: 3,
+            width: width,
+            height: Self.height - 6)
     }
 
     override func layout() {
@@ -91,7 +94,11 @@ final class OverviewNavigationHeaderView: NSView, ProviderNavigationRow {
         if self.showsBack {
             let back = self.backRect
             let labelSize = Self.fittedSize(of: self.backLabel)
-            self.backIcon.frame = NSRect(x: back.minX + Self.backInset, y: (Self.height - 14) / 2, width: 10, height: 14)
+            self.backIcon.frame = NSRect(
+                x: back.minX + Self.backInset,
+                y: (Self.height - 14) / 2,
+                width: 10,
+                height: 14)
             self.backLabel.frame = NSRect(
                 x: self.backIcon.frame.maxX + 4,
                 y: ((Self.height - labelSize.height) / 2).rounded(),

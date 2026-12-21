@@ -165,6 +165,12 @@ extension StatusItemController {
 
     func menuDidClose(_ menu: NSMenu) {
         let wasHostedSubviewMenu = self.isHostedSubviewMenu(menu)
+        // Restore the home selection before forgetClosedMenu flushes the deferred status icon.
+        if menu === self.mergedMenu, !self.settings.mergedMenuLastSelectedWasOverview {
+            self.settings.mergedMenuLastSelectedWasOverview = true
+            self.lastMergedSwitcherSelection = .overview
+            self.deferredMergedIconRenderAfterTracking = true
+        }
         self.forgetClosedMenu(menu)
         if wasHostedSubviewMenu {
             self.refreshOpenMenusAfterHostedSubviewClose()
@@ -172,11 +178,6 @@ extension StatusItemController {
         if self.openMenus.isEmpty {
             self.cancelMergedSwitcherSiblingWarmup()
             self.resetClaudeSwapAccountInspection()
-            // The overview is the menu's home: a provider opened from it is a detour for that visit only.
-            if menu === self.mergedMenu, !self.settings.mergedMenuLastSelectedWasOverview {
-                self.settings.mergedMenuLastSelectedWasOverview = true
-                self.lastMergedSwitcherSelection = .overview
-            }
         }
         self.resetCompactAccountMenuExpansionStateIfIdle()
     }

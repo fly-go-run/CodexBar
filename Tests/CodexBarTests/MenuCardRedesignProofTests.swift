@@ -329,10 +329,14 @@ struct MenuCardRedesignProofTests {
                         Divider()
                         OverviewSpendFooterView(summary: spend, days: 30, width: 310)
                     },
-                    scheme: scheme, name: "overview-row-\(suffix)", directory: directory)
+                    scheme: scheme,
+                    name: "overview-row-\(suffix)",
+                    directory: directory)
                 try Self.write(
                     OverviewProviderDetailView(model: model, width: 310),
-                    scheme: scheme, name: "overview-detail-\(suffix)", directory: directory)
+                    scheme: scheme,
+                    name: "overview-detail-\(suffix)",
+                    directory: directory)
             }
         }
     }

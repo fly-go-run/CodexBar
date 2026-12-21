@@ -5,6 +5,8 @@ import WidgetKit
 
 /// Widget catalogs are generated from the app catalogs by sync-widget-locales.mjs.
 enum WidgetLocalization {
+    static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "CodexBar"
+
     static let resourceBundle: Bundle = {
         #if SWIFT_PACKAGE
         return .module
@@ -42,6 +44,9 @@ func W(_ key: String, _ arguments: CVarArg...) -> String {
        let english = LocalizationBundleLookup.lprojBundle(named: "en", in: WidgetLocalization.resourceBundle)
     {
         value = english.localizedString(forKey: key, value: nil, table: nil)
+    }
+    if value.contains("CodexBar") {
+        value = value.replacingOccurrences(of: "CodexBar", with: WidgetLocalization.appName)
     }
     let language = bundle.bundleURL.deletingPathExtension().lastPathComponent
     let locale = bundle.bundleURL.pathExtension == "lproj"

@@ -38,10 +38,13 @@ import sys
 from pathlib import Path
 
 plist = plistlib.loads(Path(sys.argv[1]).read_bytes())
+assert plist["CFBundleName"] == plist["CFBundleDisplayName"] == "QQQ"
+assert plist["CFBundleExecutable"] == "CodexBar"
+assert plist["CFBundleIdentifier"] == "com.steipete.codexbar.test"
 declarations = plist.get("UTExportedTypeDeclarations")
 assert declarations == [{
     "UTTypeIdentifier": "com.steipete.codexbar.menu-layout-item",
-    "UTTypeDescription": "CodexBar menu bar layout token",
+    "UTTypeDescription": "QQQ menu bar layout token",
     "UTTypeConformsTo": ["public.data"],
     "UTTypeTagSpecification": {},
 }]

@@ -295,15 +295,19 @@ extension UsageMenuCardView.Model {
         var chartCaption: String?
         var costStrip: [InlineUsageDashboardModel.KPI]?
         if input.codexCostScope != nil || input.provider == .antigravity {
+            let requests = snapshot.last30DaysTokens == nil ? snapshot.last30DaysRequests : nil
+            let history = InlineUsageDashboardModel.KPI(
+                title: period,
+                value: historyCostKPI.value,
+                emphasis: false,
+                detail: requests.map { L("token_speed_requests", UsageFormatter.tokenCountString($0)) }
+                    ?? L("menu_tokens_short", tokenHistoryKPI.value))
             kpis = Self.costSummaryStrip(
                 today: todayKPI,
                 todayTokens: snapshot.sessionTokens,
                 primarySuffix: primarySuffix,
                 quota: quota,
-                period: historyDays != 1 || snapshot.historyLabel != nil ? period : nil,
-                historyCost: historyCostKPI.value,
-                historyTokens: tokenHistoryKPI.value,
-                historyRequests: snapshot.last30DaysTokens == nil ? snapshot.last30DaysRequests : nil)
+                history: historyDays != 1 || snapshot.historyLabel != nil ? history : nil)
             costStrip = kpis
         } else if quota.insertsKPIs, let latestTokensKPI = trailingKPIs.first {
             // Two headline numbers; token counts ride underneath, the 30d totals caption the chart.
@@ -361,10 +365,7 @@ extension UsageMenuCardView.Model {
         todayTokens: Int?,
         primarySuffix: String,
         quota: CostHistoryQuotaPresentation,
-        period: String?,
-        historyCost: String,
-        historyTokens: String,
-        historyRequests: Int?) -> [InlineUsageDashboardModel.KPI]
+        history: InlineUsageDashboardModel.KPI?) -> [InlineUsageDashboardModel.KPI]
     {
         var today = today
         today.detail = L("menu_tokens_short", todayTokens.map(UsageFormatter.tokenCountString) ?? "—") + primarySuffix
@@ -376,13 +377,8 @@ extension UsageMenuCardView.Model {
                 emphasis: true,
                 detail: L("menu_tokens_short", quota.tokenValue)))
         }
-        if let period, !quota.relabelsHistory {
-            items.append(.init(
-                title: period,
-                value: historyCost,
-                emphasis: false,
-                detail: historyRequests.map { L("token_speed_requests", UsageFormatter.tokenCountString($0)) }
-                    ?? L("menu_tokens_short", historyTokens)))
+        if let history, !quota.relabelsHistory {
+            items.append(history)
         }
         return items
     }

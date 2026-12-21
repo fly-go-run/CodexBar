@@ -20,7 +20,9 @@ extension StatusItemController {
         item.toolTip = provider.rawValue
         if self.menuCardRenderingEnabledForController {
             let hosting = MenuHostingView(rootView: OverviewProviderDetailView(model: model, width: width))
-            hosting.applyMeasuredHeight(width: width, height: self.hostedSubviewFittingHeight(for: hosting, width: width))
+            hosting.applyMeasuredHeight(
+                width: width,
+                height: self.hostedSubviewFittingHeight(for: hosting, width: width))
             item.view = hosting
         }
         submenu.addItem(item)

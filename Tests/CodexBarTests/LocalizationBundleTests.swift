@@ -4,6 +4,15 @@ import Testing
 
 struct LocalizationBundleTests {
     @Test
+    func `QQQ replaces only the app name in translated templates`() {
+        let template = "关于 CodexBar · 打开CodexBar · CodexBar切换器 · CodexBarCLI · /tmp/CodexBar · %@"
+        let localized = AppBrand.localizedTemplate(template, displayName: "QQQ")
+        #expect(localized == "关于 QQQ · 打开QQQ · QQQ切换器 · CodexBarCLI · /tmp/CodexBar · %@")
+        #expect(String(format: localized, "CodexBar").hasSuffix("· CodexBar"))
+        #expect(AppBrand.localizedTemplate("Quit CodexBar", displayName: "QQQ") == "Quit QQQ")
+    }
+
+    @Test
     func `packaged app resolves localization bundle from resources`() throws {
         let fixture = try Self.makeAppBundleFixture(includeLocalizationBundle: true)
         defer { try? FileManager.default.removeItem(at: fixture.root) }
