@@ -660,7 +660,7 @@ struct AntigravityCLISessionTests {
     }
 
     @Test
-    func `pty launcher uses home and closes unrelated descriptors`() throws {
+    func `pty launcher uses home, closes unrelated descriptors and disables agy updates`() throws {
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("antigravity-spawn-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
@@ -687,6 +687,7 @@ struct AntigravityCLISessionTests {
         else
           echo closed >> \(outputURL.path)
         fi
+        echo "update-disabled=$AGY_CLI_DISABLE_AUTO_UPDATE" >> \(outputURL.path)
         """
 
         let handle = try AntigravityPTYProcessLauncher().launch(
@@ -705,7 +706,7 @@ struct AntigravityCLISessionTests {
                 let lines = output
                     .split(separator: "\n")
                     .map(String.init)
-                if lines.count >= 2, output.hasSuffix("\n") {
+                if lines.count >= 3, output.hasSuffix("\n") {
                     break
                 }
             }
@@ -714,7 +715,7 @@ struct AntigravityCLISessionTests {
         let lines = try String(contentsOf: outputURL, encoding: .utf8)
             .split(separator: "\n")
             .map(String.init)
-        #expect(lines == [NSHomeDirectory(), "closed"])
+        #expect(lines == [NSHomeDirectory(), "closed", "update-disabled=true"])
     }
 
     @Test

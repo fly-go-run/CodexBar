@@ -110,6 +110,7 @@ enum AntigravityScopedAgyStaging {
         child["HOME"] = home.path
         child["PWD"] = home.path
         child["SSH_TTY"] = "codexbar-scoped"
+        AntigravityCLIAutoUpdate.disable(in: &child)
         return child
     }
 

@@ -240,6 +240,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         [ "$PWD" != "$HOME" ] || exit 10
         [ -n "$CODEXBAR_PROBE_OWNER" ] || exit 12
         [ -z "${ANTIGRAVITY_OAUTH_CREDENTIALS_JSON+x}" ] || exit 11
+        [ "$AGY_CLI_DISABLE_AUTO_UPDATE" = true ] || exit 13
         /bin/cat <<'REPORT'
         \(report)
         REPORT
@@ -249,6 +250,7 @@ extension AntigravityCLIHTTPSFetchStrategyTests {
         #expect(binary == fixture.binary.path)
         var environment = fixture.environment
         environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] = "synthetic-app-owned-credential"
+        environment[AntigravityCLIAutoUpdate.disableKey] = "false"
         let result = try await AntigravityCLIHTTPSFetchStrategy().fetchPrintUsage(
             binary: binary, environment: environment)
         #expect(environment[AntigravityOAuthCredentialsStore.environmentCredentialsKey] ==

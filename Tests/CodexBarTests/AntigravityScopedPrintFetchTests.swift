@@ -56,6 +56,7 @@ struct AntigravityScopedPrintFetchTests {
         #expect(child["HOME"] == "/scoped/home")
         #expect(child["PWD"] == "/scoped/home")
         #expect(child["SSH_TTY"] == "codexbar-scoped")
+        #expect(child["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true")
         #expect(child["TMPDIR"] == "/tmp/ambient")
         #expect(child["LANG"] == "en_US.UTF-8")
         #expect(child["HTTPS_PROXY"] == "http://proxy:8080")

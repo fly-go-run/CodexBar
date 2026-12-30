@@ -723,6 +723,7 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         environment.removeValue(forKey: AntigravityOAuthCredentialsStore.environmentCredentialsKey)
         environment["PATH"] = PathBuilder.effectivePATH(
             purposes: [.tty], env: environment, loginPATH: LoginShellPathCache.shared.current)
+        AntigravityCLIAutoUpdate.disable(in: &environment)
         return environment
     }
 

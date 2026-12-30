@@ -825,6 +825,17 @@ actor AntigravityCLISession {
 
 // MARK: - Production Process Implementation
 
+/// Passive usage probes must not update the user's `agy` installation. `agy` starts a background updater on
+/// launch, so a probe on a timer re-downloads the whole release every time an update fails to install.
+enum AntigravityCLIAutoUpdate {
+    static let disableKey = "AGY_CLI_DISABLE_AUTO_UPDATE"
+
+    /// Older releases accept only the exact value `true`.
+    static func disable(in environment: inout [String: String]) {
+        environment[self.disableKey] = "true"
+    }
+}
+
 struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
     static func defaultSignalsForSpawn() -> sigset_t {
         var signals = sigset_t()
@@ -924,6 +935,7 @@ struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
         var env = TTYCommandRunner.enrichedEnvironment()
         env["PWD"] = NSHomeDirectory()
         env["TERM"] = "xterm-256color"
+        AntigravityCLIAutoUpdate.disable(in: &env)
 
         var cArgs = ([binary] + arguments).map { strdup($0) as UnsafeMutablePointer<CChar>? }
         cArgs.append(nil)
